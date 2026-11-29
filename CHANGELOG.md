@@ -10,7 +10,7 @@ Reviews now ask if a rare case is worth code, and not only if something can reac
 - The cut examples are X1 to X4. A review item that asks for code for a case names its keep rule first after the colon of its `Trigger:` line.
 - The rules judge each site in a set order. A security result always keeps the site, and a trivial result is Minor at most. One failure and then a set order of other actions meets no keep rule. When the code at a site already gives a safe result, more code for that trigger meets no keep rule.
 - A known limit never drops a case that the approved spec states. Only the grade on the reviewer's own line lets the session or the author close one. An item that `round collect` regrades still needs a decision from Brandon.
-- The author, the debate's relay and the build fix only the sites that the keep rules keep. A gate item that the session reads as a known limit goes to Brandon. A debate closes on Minor only when no item waits on him.
+- The author, the debate's relay and the build fix only the sites that the keep rules keep. A Critical or Important gate item that the session reads as a known limit goes to Brandon. A debate closes on Minor only when no item waits on him.
 - The design look can close a Minor as a known limit. The last look keeps the words `fix now` and `ride`. A known limit with a list line is `fix now`, and one with a ledger line only is `ride`.
 - The ledger has a `known limit` decision and a `known limit:` line for a project with no list. A spec's Goal holds each design-time limit as a `Known limit:` sentence.
 - Setup proposes each `Known limits` section in a committed file in the repository as a `[[context]]` entry. A limit goes to the nearest list above its code.
