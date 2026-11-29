@@ -255,6 +255,11 @@ path     = "AGENTS.md"
 role     = "rubric"
 sections = ["Performance", "Verification"]
 
+[[context]]                      # your known limits, in a committed file in the repo
+path     = "README.md"
+role     = "rubric"
+sections = ["Known limits"]
+
 [[context]]                      # look up and cite, never required reading
 path = ".wow-api-reference"
 role = "lookup"
@@ -340,15 +345,17 @@ A **round** is one reviewer reading one package and returning one verdict. A **d
 |---|---|
 | ![Critical](https://img.shields.io/badge/Critical-e03131?style=flat-square) | Yes |
 | ![Important](https://img.shields.io/badge/Important-f08c00?style=flat-square) | Yes |
-| ![Minor](https://img.shields.io/badge/Minor-868e96?style=flat-square) | Never, with one exception: a last-look Minor triaged "fix now" gets the one confirming question from the same Fable agent. Otherwise it's fixed or recorded, then the debate closes. |
+| ![Minor](https://img.shields.io/badge/Minor-868e96?style=flat-square) | Never, with one exception: a last-look Minor triaged "fix now", a known limit whose line goes in your list included, gets the one confirming question from the same Fable agent. A known limit with only a ledger line is triaged "ride" and gets no confirming question. Otherwise it's fixed or recorded, then the debate closes. |
 
 Wording-only findings never cost a round either: the reviewer grades them Minor, and only the reviewer grades a finding, apart from the regrade below. Code defects matter most, then tests, and quota is never spent on prose.
 
 A Critical or Important finding names its trigger, what reaches it, cited, on a `Trigger:` line of its own anywhere under the finding line, before the next finding line and outside any quote or fence, then what you see without the fix, or a rule of your project the defect breaks; a finding with neither effect is Minor at most, whatever its trigger. `round collect` counts one with no such line as Minor and says so in the summary, so a finding with no trigger does not hold a round open (a quoted line is never a finding line; a fence indented four spaces can still lend it a trigger; and a line collect misreads as a finding line, in such a fence or in prose such as `See F3 (Important) above`, can take the count or the trigger of a real finding and prompt a close on Minor, and a code block inside a list item, or another fence collect misreads, hides the lines after it, so the next finding's bullet can turn into a `?` with the mismatch warning, and a finding whose `Trigger:` line it hides counts as Minor and can prompt a close on Minor, so every finding in the reply is still answered before any close); in a last look the one confirming question still gives the PASS, a FIX on that question goes to you, a first look rerun after an interrupted reply is still the first look when each earlier look was collected with `--agent-id` (one collected without it can make the rerun read as the confirming question), and a finding line collect cannot parse keeps the reviewer's grade. A finding that nothing can reach closes as "not reachable", with no code and no test, at any grade, and a guard or edge-case path with no named trigger is itself a finding. A hazard your project's rules name is a trigger in itself.
 
+A rare case is not always worth code. A finding that asks for handling of a case (an error, an edge, a race, a failure, an odd input) names the keep rule its trigger meets, first after the colon: `Trigger: K2. <what reaches it>`. The keep rules and the cut examples live in one place, `templates/brief.md`. A reachable case that meets no keep rule, or whose result is trivial, is a **known limit**: no code and no test, one line in your project's `Known limits` list when you can see its result, or a ledger line alone when no list is configured or nothing shows. A known limit never drops a case your approved spec states. The grade that counts for closing one is the grade on the reviewer's own finding line, so a finding that `round collect` counts as Minor for a missing `Trigger:` line still closes as a known limit only by your ruling. The finish report lists every known limit for you to confirm or reverse.
+
 ### The rules of a debate
 
-- **Every finding gets an answer:** a fix, a refutation with cited evidence, or an escalation to you. Silence is not an answer.
+- **Every finding gets an answer:** a fix, a refutation with cited evidence, a known limit, or an escalation to you. Silence is not an answer. The session closes a known limit only when the reviewer graded the finding Minor on its own finding line; one graded Critical or Important there, a `round collect` regrade included, closes only by your ruling.
 - **A refutation needs proof.** The driver checks it against the source before it goes into the next brief. For a claim about a test, that can mean breaking the code in a scratch copy and showing the test fails.
 - **A debate ends** on a round with no new Critical or Important finding and no contested point left open.
 - **Five rounds is the cap,** for each lane in each phase. After that the session pauses and asks you. A spent budget never counts as a pass.
@@ -365,7 +372,7 @@ After the build, three reviewers look at the diff in order:
 | 2 | ![Sol](https://img.shields.io/badge/Sol-cross--vendor_debate-10a37f?style=flat-square) | Debates the diff to a settled verdict; Astra, Kimi or Neon by name, Muse only with approval |
 | 3 | ![Fable](https://img.shields.io/badge/Fable-last_look-d97757?style=flat-square) | A *fresh* agent reviews the final head. The version bump is the last commit before it, so its PASS names the exact commit that ships, or the commit of a "fix now" Minor its confirming question covers. |
 
-An unrefuted blocking finding anywhere in the gate is fixed by the session, on a designed feature as a build step with its failing test first; one refuted as "not reachable" gets no code. Only the commit that the final PASS names is ever merged.
+An unrefuted blocking finding anywhere in the gate is fixed by the session, on a designed feature as a build step with its failing test first; one refuted as "not reachable" gets no code. A known limit gets no code either, and its line goes where `setup` says: one line in your project's list, or, with no list configured or a result nothing shows, a ledger line and no commit. Only the commit that the final PASS names is ever merged.
 
 > [!WARNING]
 > **A gate with no cross-vendor lane is degraded, never a PASS**, except a small change in bounded work: one you can judge from the diff alone, 20 or fewer changed lines in 2 or fewer files (test files count only toward the lines), no new or changed API call, hook, event handler or timing, and no Critical or Important in any Opus pre-review round. The driver records why in the ledger, and the Fable last look still runs. A Critical or Important in that last look makes it not small: after the answer, a fix or a refutation, the cross-vendor round runs on the head it leaves, then Fable's confirming question. If codex is down and Muse isn't approved, the round is recorded as degraded and the finish report says so.
