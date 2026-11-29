@@ -2,6 +2,24 @@
 
 Newest first. Each section opens with plain words for the user; the detail follows.
 
+## v0.1.57 (2026-11-29)
+
+Reviews now ask if a rare case is worth code, and not only if something can reach it. A reachable case that meets no keep rule is a known limit. It gets no code and no test, but one line in your list of known limits. With no list, or when the user sees nothing, it gets a ledger line. Brandon rules on each known limit from a Critical or Important item, and the finish report lists every known limit. Brandon asked for this after a trim of 2,509 lines in KitnEssentials pull request 68.
+
+- The brief template's rules have one keep list, K1 to K6. They are normal use, one ordinary failure of an outside call, and security. They are also the checks that report a broken setup or contain one bad record, common overlaps, and the hazards that the project's rules name.
+- The cut examples are X1 to X4. A review item that asks for code for a case names its keep rule first after the colon of its `Trigger:` line.
+- The rules judge each site in a set order. A security result always keeps the site, and a trivial result is Minor at most. One failure and then a set order of other actions meets no keep rule. When the code at a site already gives a safe result, more code for that trigger meets no keep rule.
+- A known limit never drops a case that the approved spec states. Only the grade on the reviewer's own line lets the session or the author close one. An item that `round collect` regrades still needs a decision from Brandon.
+- The author, the debate's relay and the build fix only the sites that the keep rules keep. A gate item that the session reads as a known limit goes to Brandon. A debate closes on Minor only when no item waits on him.
+- The design look can close a Minor as a known limit. The last look keeps the words `fix now` and `ride`. A known limit with a list line is `fix now`, and one with a ledger line only is `ride`.
+- The ledger has a `known limit` decision and a `known limit:` line for a project with no list. A spec's Goal holds each design-time limit as a `Known limit:` sentence.
+- Setup proposes each `Known limits` section in a committed file in the repository as a `[[context]]` entry. A limit goes to the nearest list above its code.
+- The build skill no longer allows a guard for the program's own saved data, unless a keep rule keeps it. The debate skill loses a sentence that the brief already holds, and an old note about `kimi_substitution`.
+- This release has one known limit (R1). If the `Known limits` section goes away after the pre-flight of a debate, the tool only warns. Later rounds of that lane then run without the section.
+- The tool and the tests do not change. A replay of one past review round with the new rules decides later if the tool must check the keep rule.
+- The limits: `tools/parsec.py` is 1,185 lines, under its limit of 1,331. `tools/hooks.py` is 111 lines, under its limit of 116. The tests are 1,693 lines, at their limit of 1,693.
+- The prose is 13,399 words, under its limit of 15,000. The debate skill is 1,599 words and the build skill is 1,582 words. The setup skill is 1,111 words. Each skill is under the limit of 1,600.
+
 ## v0.1.56 (2026-11-26)
 
 The hook that sends a turn back for an uncollected review now quotes only short folder names. A cloned repository can no longer put a folder name with spaces or other marks in front of the driver. A name of words with hyphens, dots or underscores between them still gets through, and Brandon accepted this. This release also fixes three older defects in the tool.
