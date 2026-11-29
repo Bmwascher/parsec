@@ -6,7 +6,7 @@ The spec opens with an unnumbered `## Decision summary`, before section 1: at mo
 
 ## Sections, in this order
 
-1. **Goal.** One paragraph: what the feature does for the user, and what it deliberately does not do.
+1. **Goal.** One paragraph: what the feature does for the user, and what it deliberately does not do. Each known limit (`templates/brief.md`, Rules) is one sentence there that starts `Known limit:`, and names its list when the project has more than one (`setup`).
 2. **Context.** The handoff or notes it comes from, the branch, the base, and the checkout. Names given by a handoff are recorded as given.
 3. **Approach.** The chosen approach and the two or three that were rejected, each with the reason, in Brandon's own words where he gave them.
 4. **Design.** The files, names, signatures and call sites touched, with the patterns already in the code that they follow. Design for isolation; no unrelated refactoring.
