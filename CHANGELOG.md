@@ -2,6 +2,20 @@
 
 Newest first. Each section opens with plain words for the user; the detail follows.
 
+## v0.1.58 (2026-11-29)
+
+A reviewer can no longer keep a rare case when a keep rule fits it only with an added guess. Two replays of KitnEssentials review rounds showed three such stretches. K3 kept a webhook that staff can delete. K2 kept a reply that no documentation names. K1 kept markers that a maintainer pasted. Brandon chose this change (Q-RT A), and he ruled the two K3 sentences that the design debate added (Q-PING A, Q-UNDO A).
+
+- K2 keeps each named failure, such as a timeout or a server error, at a call that can meet it. It needs no citation of the documentation. Any other return needs the documentation. A trigger that rests only on a return that no documentation names is not K2. The `Trigger:` rule calls it not reachable, unless the project's rules name it as a hazard.
+- K3 says that a leftover the program made, which the user or staff can delete, is not by itself an action that nobody can reverse. K3 still applies to the action that made it, and to an effect that stays after the deletion. A notice to the wrong person is not by itself such an action when it shows nothing secret or private. It must also give no permission.
+- K3 has no sentence for a wrong transfer. A wrong transfer after two or more failures is a known limit, unless its trigger shows that nobody can reverse it.
+- X1 includes text in the shape of a marker that a person pastes or types where only the program and its editors write. A marker is data that the program keeps for itself, to find, link or route its own data. A change to content that people own, and that adds or removes no marker, stays K1. Text in the shape of a marker that an untrusted person can put where the program reads it is K3.
+- A keep rule wins over a cut example only when the trigger meets the words of the keep rule with nothing assumed. Otherwise the cut example applies, and the whole-trigger order decides the site.
+- The cut examples X1 to X4 are now sub-bullets, as K1 to K6 are.
+- Only `templates/brief.md` part 3 changes. The tool, the tests, the skills and the README do not change.
+- The limits: `tools/parsec.py` is 1,185 lines, under its limit of 1,331. `tools/hooks.py` is 111 lines, under its limit of 116. The tests are 1,693 lines, at their limit of 1,693.
+- The prose is 13,852 words, under its limit of 15,000. Each skill is under the limit of 1,600.
+
 ## v0.1.57 (2026-11-29)
 
 Reviews now ask if a rare case is worth code, and not only if something can reach it. A reachable case that meets no keep rule is a known limit. It gets no code and no test, but one line in your list of known limits. With no list, or when the user sees nothing, it gets a ledger line. Brandon rules on each known limit from a Critical or Important item, and the finish report lists every known limit. Brandon asked for this after a trim of 2,509 lines in KitnEssentials pull request 68.
