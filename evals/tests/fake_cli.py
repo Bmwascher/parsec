@@ -11,6 +11,8 @@ if env.get("FAKE_ENV_DUMP"):
     Path(env["FAKE_ENV_DUMP"]).write_text(json.dumps(dict(env)), encoding="utf-8")
 if argv[:1] == ["--version"]:
     print(env.get("FAKE_VERSION", "fake-cli 1.0")); sys.exit(int(env.get("FAKE_VERSION_EXIT", "0")))   # a failed version call (Sol R4 F2, Astra F28)
+if argv[:1] == ["usage"]:                                # agy usage --json: a synthetic P1-shaped answer, weekly listed first, another group's window to ignore
+    print(env.get("FAKE_USAGE") or json.dumps({"command": {"data": {"groups": [{"buckets": [{"id": "gemini-weekly", "remaining_fraction": 0.898}, {"id": "gemini-5h", "remaining_fraction": 1}]}, {"buckets": [{"id": "3p-5h", "remaining_fraction": 0.01}]}]}}})); sys.exit(int(env.get("FAKE_USAGE_EXIT", "0")))
 if argv[:2] == ["login", "status"]:
     print(env.get("FAKE_LOGIN", "Logged in using ChatGPT")); sys.exit(0)
 if env.get("FAKE_STDIN_COPY"):

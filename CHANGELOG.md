@@ -2,6 +2,19 @@
 
 Newest first. Each section opens with plain words for the user; the detail follows.
 
+## v0.1.59 (2026-12-02)
+
+The Neon pre-flight now shows how much Gemini quota remains. Before, it checked only the agy version and the model, so it was always green when those passed. Now a low quota turns it amber or red, as the Astra and Sol pre-flights do. Brandon chose the command and the line (Q1 A, Q2 A).
+
+- The pre-flight runs `agy usage --json` and adds the line `Quota: 5 h <n>% left, week <m>% left`. The numbers come from the two Gemini windows, `gemini-5h` and `gemini-weekly`. The tool rounds each number down, so a window under 20% always shows under 20.
+- Below 20% left the pre-flight is amber, and below 10% it is red. The session posts it at once, and the tool does not save it. The quota never stops a round.
+- `agy usage` came in agy 1.5.22. An older agy, a failed version call, an error exit, a timeout or an answer of another shape shows `Quota: unavailable`, and nothing else changes.
+- The quota read starts no conversation and runs no workspace hook (probes P1 and P2 on agy 1.5.22).
+- Known limits: a number can show one point low because of binary fractions, such as 28% for 0.29. If agy leaves out the number for a spent window, the line shows `unavailable` (Brandon waived that probe, C2).
+- `models/agy-cli.md` records the quota read, and agy 1.5.22 as the version in use.
+- The limits: `tools/parsec.py` is 1,197 lines, under its limit of 1,331. `tools/hooks.py` is 111 lines, under its limit of 116. The tests are 1,697 lines, and their limit is now 1,697 (it was 1,693). The build found no test line to cut, so Brandon raised the limit (Q4 A).
+- The prose is 13,983 words, under its limit of 15,000. Each skill is under the limit of 1,600.
+
 ## v0.1.58 (2026-11-29)
 
 A reviewer can no longer keep a rare case when a keep rule fits it only with an added guess. Two replays of KitnEssentials review rounds showed three such stretches. K3 kept a webhook that staff can delete. K2 kept a reply that no documentation names. K1 kept markers that a maintainer pasted. Brandon chose this change (Q-RT A), and he ruled the two K3 sentences that the design debate added (Q-PING A, Q-UNDO A).
