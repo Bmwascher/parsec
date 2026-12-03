@@ -975,6 +975,18 @@ def codex_quota(cmd):
     return out
 
 
+def agy_quota(cmd):
+    """The free quota read (agy usage --json, agy 1.5.22 or later; 2026-12-02 P1, P2: no conversation, no workspace hook), information only: never fails a pre-flight."""
+    try:                                         # Q5-A (Brandon, 2026-10-17): a quota read that cannot start reads unavailable, never a crash (Sol design r1 F3 of 0.1.59)
+        code, out = probe(cmd + ["usage", "--json"], env=child_env(), whole=True)
+        if code != 0:                            # an agy before 1.5.22 exits 2 (C1), a timeout or a missing agy gives None
+            return "unavailable"
+        got = {b["id"]: b for g in json.loads(out)["command"]["data"]["groups"] for b in g["buckets"]}
+        return ", ".join(f"{label} {int(got[i]['remaining_fraction'] * 100)}% left" for i, label in (("gemini-5h", "5 h"), ("gemini-weekly", "week")) if i in got) or "unavailable"   # rounded down, so a window under 20% prints under 20; a window with no remaining_fraction raises (C2 waived, Brandon)
+    except Exception:                            # an answer of another shape, or a quota call that cannot start
+        return "unavailable"
+
+
 def preflight(args):
     primary = primary_of(args.repo)
     cfg = load_config(primary)
@@ -1013,7 +1025,7 @@ def preflight(args):
         (code, ver), (mcode, models) = probe(cmd + ["--version"], env=child_env()), probe(cmd + ["models"], env=child_env(), whole=True)
         known = mcode == 0 and re.search(rf"(?m)^{re.escape(row['model'])}[ \t]", models) is not None   # the id, then a space or tab on the same line (Astra F29); 2026-11-20 C5: "gemini-4-neon-high<TAB>Gemini 4 Neon (High)"; C6: no login check, an empty home still listed every model
         fail += ([f"agy: {ver}"] if code != 0 else []) + ([f"agy models failed (exit {mcode}): {models.splitlines()[0][:120] if models else 'no answer'}"] if mcode != 0 else [f"model {row['model']} is not in agy models: {models.splitlines()[0][:120] if models else 'no answer'}"] if not known else [])   # Astra F37: a failed call is not a missing model
-        lines += [f"- **CLI:** agy {ver}, model {'known to agy' if known else 'NOT KNOWN to agy' if mcode == 0 else 'not checked (agy models failed)'}", f"- **Model:** {row['model']}, effort {row['effort']} (lanes.toml; the id picks the level); login not checked (C6: no logged-out run was possible)"]
+        lines += [f"- **CLI:** agy {ver}, model {'known to agy' if known else 'NOT KNOWN to agy' if mcode == 0 else 'not checked (agy models failed)'}", f"- **Quota:** {agy_quota(cmd) if code == 0 else 'unavailable'}", f"- **Model:** {row['model']}, effort {row['effort']} (lanes.toml; the id picks the level); login not checked (C6: no logged-out run was possible)"]
     elif args.lane in AGENT_OF:
         model, effort, agent = agent_seat(args.lane)
         lines.append(f"- **Agent:** {agent}, model {model}, effort {effort} (agent file)")
