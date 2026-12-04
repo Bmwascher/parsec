@@ -369,7 +369,7 @@ After the build, the reviewers below look at the diff in order:
 | Step | Reviewer | Its job |
 |---|---|---|
 | 1 | ![Opus](https://img.shields.io/badge/Opus-pre--review-d97757?style=flat-square) | Catches the obvious before the cross-vendor quota is spent |
-| 2 | ![Chain](https://img.shields.io/badge/Sol,_Astra,_Neon-cross--vendor_chain-10a37f?style=flat-square) | Sol, then Astra, then Neon each debate the diff for at most 2 rounds, and the next lane reads the answered head; Kimi by name as one more slot, Muse only with approval |
+| 2 | ![Chain](https://img.shields.io/badge/Sol,_Astra,_Neon-cross--vendor_chain-10a37f?style=flat-square) | Sol, then Astra (Astra first when the project's config names it), then Neon each debate the diff for at most 2 rounds, and the next lane reads the answered head; Kimi by name as one more slot, Muse only with approval |
 | 3 | ![Fable](https://img.shields.io/badge/Fable-last_look-d97757?style=flat-square) | A *fresh* agent reviews the final head. The version bump is the last commit before it, so its PASS names the exact commit that ships, or the commit of a "fix now" Minor its confirming question covers. |
 
 An unrefuted blocking finding anywhere in the gate is fixed by the session, on a designed feature as a build step with its failing test first, unless the session reads it as a known limit: then it goes to you. One refuted as "not reachable" gets no code. A known limit gets no code either, and its line goes where `setup` says: one line in your project's list, or, with no list configured or a result nothing shows, a ledger line and no commit. Only the commit that the final PASS names is ever merged.
