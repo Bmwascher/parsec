@@ -28,7 +28,7 @@ parsec is a [Claude Code](https://claude.com/claude-code) plugin that takes a fe
 |---|---|---|
 | ![Brainstorm](https://img.shields.io/badge/1-Brainstorm-4c6ef5?style=flat-square) | Opus author | It interviews you, then writes a spec: what the feature does, why, the design and how it is tested. |
 | ![Build](https://img.shields.io/badge/2-Build-2f9e44?style=flat-square) | Your session | Builds from the spec in steps: a failing test first, then the code, the whole suite, then the commit. |
-| ![Review](https://img.shields.io/badge/3-Review-7048e8?style=flat-square) | Sol, Opus, Fable | Before you commit to something, a model from a *different company* reads the work cold and argues with it until the findings are settled. |
+| ![Review](https://img.shields.io/badge/3-Review-7048e8?style=flat-square) | Sol, Astra, Neon, Opus, Fable | Before you commit to something, a model from a *different company* reads the work cold and argues with it until the findings are settled. |
 
 Five skills carry the rules. One Python file, `tools/parsec.py`, does the mechanical work: it packages review rounds, launches the other companies' command-line tools and records every verdict.
 
@@ -140,7 +140,7 @@ These are the reviewers from other companies. They run the design debate before 
 |---|---|---|---|
 | **Chain, first** | `sol` | ![GPT-6.2 Sol](https://img.shields.io/badge/GPT--6.2_Sol-via_codex-10a37f?style=flat-square) | Every gate, first in the chain (second when the project's config names Astra); a review you ask for, unless you name another lane, or name none and the config's `codex_lane` names Astra |
 | **Chain, second** | `astra` | ![GPT-6.2 Astra](https://img.shields.io/badge/GPT--6.2_Astra-via_codex-10a37f?style=flat-square) | Every gate, after Sol (first when the project's config names it); a review you ask for or a panel, when you say "use Astra"; a review you ask for with no lane named, when the config's `codex_lane` names it |
-| **Chain, third** | `neon` | ![Gemini 4 Neon](https://img.shields.io/badge/Gemini_4_Neon-via_agy-4285f4?style=flat-square) | Every gate, after Astra; a review you ask for or a panel, when you say "Gemini" or "Google" |
+| **Chain, third** | `neon` | ![Gemini 4 Neon](https://img.shields.io/badge/Gemini_4_Neon-via_agy-4285f4?style=flat-square) | Every gate, third in the chain; a review you ask for or a panel, when you say "Gemini" or "Google" |
 | **Backup** | `muse` | ![Muse Wonder Full](https://img.shields.io/badge/Muse_Wonder_Full-via_muse-0866ff?style=flat-square) | Only when codex is unavailable and you approve, or the config approves it in advance |
 | **By name** | `kimi` | ![Kimi K3.1 Pro](https://img.shields.io/badge/Kimi_K3.1_Pro-via_kimi-5f3dc4?style=flat-square) | When you name it; in a gate, one more slot after Neon |
 
@@ -515,7 +515,7 @@ The plugin stays lean because its size limits fail the build. An addition that w
 | All tests | 1,697 lines |
 | The frozen checkers | 522 lines |
 | All skill, template, agent and model prose | 15,000 words |
-| Any one skill | 1,846 words |
+| Any one skill | 1,850 words |
 
 The notes for the Muse and Kimi lanes are not counted, because a session reads them only when that lane runs: Muse as the backup, Kimi by name.
 
