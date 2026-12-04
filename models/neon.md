@@ -1,6 +1,6 @@
 # Gemini 4 Neon (`gemini-4-neon-high`)
 
-The Neon lane, by name only from 2026-11-20 (Brandon: "Gemini by name"; "if I ask for google, it's neon first unless asked for Carbon like I would Astra"). Sol stays the default. agy runs it; the CLI facts and the read-only settings are in `agy-cli.md`.
+The Neon lane, third in each gate's chain from 2026-12-03 (Brandon: "neon (1-2 also) in design is good? It's the top model right now"); elsewhere by name only, from 2026-11-20 (Brandon: "Gemini by name"; "if I ask for google, it's neon first unless asked for Carbon like I would Astra"). Sol stays `round run`'s default. agy runs it; the CLI facts and the read-only settings are in `agy-cli.md`.
 
 ## Dated facts
 
