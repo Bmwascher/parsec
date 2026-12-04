@@ -914,7 +914,7 @@ def probe(argv, env=None, timeout=10, stdin_text=None, whole=False):
     try:
         so, se = p.communicate(stdin_text, timeout)
     except subprocess.TimeoutExpired:
-        kill_tree(p)                             # 2026-12-03: run() ended cmd.exe alone at the limit, then waited on the pipes that codex.CMD's child held (35.2 s, not 10); the child is alive here, so the tree is found
+        kill_tree(p)                             # 2026-12-03: run() ended cmd.exe alone at the limit, then waited on the pipes that codex.CMD's child held (35.2 s, not 10); the tree is found while cmd.exe lives (Opus pre-review F1)
         return None, "timed out after 10 s"
     out = so if whole and not p.returncode else (so + se).strip()   # P11: agy models' rows are standard output, as printed; a line on standard error is no row (Sol F7, Astra F9); unstripped, so no row moves to a line start (Astra F29)
     return p.returncode, out if whole else out.splitlines()[0] if out else ""
