@@ -10,6 +10,7 @@ spec = importlib.util.spec_from_file_location("parsec", REPO / "tools" / "parsec
 parsec = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(parsec)
 WIN = os.name == "nt"
+gone = lambda f: (pid := f.read_text()) not in subprocess.run(["tasklist", "/FI", f"PID eq {pid}"], capture_output=True, text=True).stdout   # the process whose id the file holds is no longer listed
 blk = lambda out: out[:out.rindex("\n\nnext: post the block above")] + "\n"   # the summary block, less the post line printed after it (field audit 4)
 TRICKY = "em — dash, \"quotes\", it's, `tick`, back\\slash, $HOME, 100%\n\n\nthree blank lines above, LF only\n"
 
@@ -349,9 +350,7 @@ def test_cap_kills_the_tree(env):
     assert code == 67 and time.time() - t0 < 30 and "still running: 0 min, last write" in out   # 1/60 min prints as 0
     r = e.record("design", 1, "astra")
     assert r["verdict"] == "NONE" and any("TIMEOUT" in w for w in r["warnings"])
-    pid = (e.tmp / "child.pid").read_text()
-    alive = subprocess.run(["tasklist", "/FI", f"PID eq {pid}"], capture_output=True, text=True).stdout
-    assert pid not in alive
+    assert gone(e.tmp / "child.pid")
 
 
 # row 9: a writing reviewer, then the reuse rule (2026-07-24; old item 98)
@@ -696,9 +695,10 @@ def test_inputs_and_preflight(env):
     t0 = time.time()
     code, out = run(e, "doctor", "--lane", "astra", "--kind", "design", "--feature", "09-22-x")
     assert code == 0 and "**Quota:** 5 h 60% left" in out and time.time() - t0 < 8, out   # r4 (Sol): the reader returns at its first answer
-    pid = (e.tmp / "quota.pid").read_text()
-    assert not WIN or pid not in subprocess.run(["tasklist", "/FI", f"PID eq {pid}"], capture_output=True, text=True).stdout   # r3 (Sol): the .CMD's child outlived the probe
+    assert not WIN or gone(e.tmp / "quota.pid")                   # r3 (Sol): the .CMD's child outlived the probe
     e.mp.delenv("FAKE_CHILD_PID_FILE")
+    (e.tmp / "hang.cmd").write_text(f'@"{sys.executable}" -c "import os, time; open(r\'{e.tmp / "hang.pid"}\', \'w\').write(str(os.getpid())); time.sleep(30)"\n', encoding="utf-8"); t0 = time.time()   # 2026-12-03: at its limit, probe ended cmd.exe alone, then waited on the pipes that the .CMD's child held: 35.2 s, not 10
+    assert not WIN or parsec.probe([str(e.tmp / "hang.cmd")], timeout=5) == (None, "timed out after 10 s") and time.time() - t0 < 20 and gone(e.tmp / "hang.pid")
     p = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])   # 0.1.40 Sol diff r1 F1: a taskkill that could not start raised out of kill_tree and left the child alive
     with pytest.MonkeyPatch.context() as m: m.setattr(parsec.subprocess, "run", lambda *a, **k: (_ for _ in ()).throw(OSError("no taskkill"))); parsec.kill_tree(p)
     assert p.poll() is not None

@@ -2,6 +2,19 @@
 
 Newest first. Each section opens with plain words for the user; the detail follows.
 
+## v0.1.60 (2026-12-03)
+
+A check of a CLI now stops at its limit of 10 seconds. Before, the doctor and the pre-flight could wait much longer when the CLI was a Windows command file, as codex is. A test call with a limit of 10 seconds returned after 35 seconds. A code review of the last release found this defect in older code, and Brandon gave the go for the fix.
+
+- `probe` in `tools/parsec.py` runs each version, login, model and quota call of the doctor and the pre-flight. At the limit, Python stopped only `cmd.exe`. It then read the output pipes with no limit, and the child of the command file held them open.
+- Now `probe` stops the whole process tree at the limit with `kill_tree`. The round runner and the Codex quota read use the same function. `probe` then returns the same `timed out` answer as before.
+- A new test runs a command file whose child sleeps for 30 seconds, with a limit of 5 seconds. The call must return in less than 20 seconds, and the list of processes must not show the child. The test failed on the old code after 30 seconds.
+- The updates of `doctor --update` have a limit of 600 seconds, and the tool now stops an update that passes it.
+- A call that ends in time gives the same answer as before.
+- Known limit: Ctrl+C in the middle of a check no longer stops the first process of the call. That process then ends by itself. Before, the tool stopped that process, but not its child. The Opus pre-review found this, and you lose nothing.
+- The limits: `tools/parsec.py` is 1,199 lines, under its limit of 1,331. `tools/hooks.py` is 111 lines, under its limit of 116. The tests are 1,697 lines, at their limit of 1,697. One helper replaced a check that the tests wrote out two times, so the new test needed no raise.
+- The prose is 13,983 words, under its limit of 15,000. Each skill is under the limit of 1,600.
+
 ## v0.1.59 (2026-12-02)
 
 The Neon pre-flight now shows how much Gemini quota remains. Before, it checked only the agy version and the model, so it was always green when those passed. Now a low quota turns it amber or red, as the Astra and Sol pre-flights do. Brandon chose the command and the line (Q1 A, Q2 A).
