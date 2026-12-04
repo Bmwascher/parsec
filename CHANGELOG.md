@@ -2,6 +2,17 @@
 
 Newest first. Each section opens with plain words for the user; the detail follows.
 
+## v0.1.62 (2026-12-03)
+
+This release corrects three small text errors that the last review of the previous release found. The overview of the reviewers now lists all five. The line about Neon is correct for both orders of the chain. One kind of review round had no end in the rules, and it has one now.
+
+- The Review row of the README names Sol, Astra, Neon, Opus and Fable.
+- The Neon row of the README says "third in the chain". The chain row of the diff gate table says that Astra goes first when the config names it.
+- A design or diff debate also ends on the answer of Brandon to an ESCALATE round that has no Critical or Important findings. Before, the rules gave no end for a first round of that kind. The README states the same rule.
+- The debate skill lost one clause that gave the rule for round numbers a second time.
+- The limit for one skill rose from 1,846 to 1,850 words, which is the size of the debate skill now. The prose is 14,339 words, under its limit of 15,000.
+- The tool did not change. The only test change is the number in the budget test.
+
 ## v0.1.61 (2026-12-03)
 
 Each review gate now uses three reviewers from other companies, not one. Sol, then Astra, then Neon review the spec before the build, and they review the diff after it. Each of them stops after two rounds, and the next reviewer reads the answers to the one before. Before, one reviewer ran until a round had no new Critical or Important findings, and the session asked Brandon after five rounds. Brandon chose the order and the limit of two rounds.

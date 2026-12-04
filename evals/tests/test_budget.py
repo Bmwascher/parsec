@@ -44,8 +44,8 @@ def test_frozen_checkers_do_not_grow():
     assert sum(lines(REPO / c) for c in CHECKERS) <= 522
 
 
-def test_prose_within_15000_words_and_each_skill_within_1846():
+def test_prose_within_15000_words_and_each_skill_within_1850():
     counts = {p: words(REPO / p) for p in PROSE}
     for s in SKILLS:
-        assert counts[f"skills/{s}/SKILL.md"] <= 1846, (s, counts[f"skills/{s}/SKILL.md"])   # review-chain, 2026-12-03: the debate skill's built count with the chain rules, after two cuts (was 1,600); Brandon, 2026-11-20: "We can increase any word limits if needed and worth"
+        assert counts[f"skills/{s}/SKILL.md"] <= 1850, (s, counts[f"skills/{s}/SKILL.md"])   # chain-minors, 2026-12-03: the ending for an ESCALATE with no blocking finding, after one cut (was 1,846); review-chain, 2026-12-03: the chain rules, after two cuts (was 1,600); Brandon, 2026-11-20: "We can increase any word limits if needed and worth"
     assert sum(counts.values()) <= 15000, sum(counts.values())   # Brandon, 2026-11-20: "B, raise to 15,000" (was 12,000)
