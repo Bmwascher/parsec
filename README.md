@@ -515,7 +515,7 @@ The plugin stays lean because its size limits fail the build. An addition that w
 | All tests | 1,697 lines |
 | The frozen checkers | 522 lines |
 | All skill, template, agent and model prose | 15,000 words |
-| Any one skill | 1,600 words |
+| Any one skill | 1,846 words |
 
 The notes for the Muse and Kimi lanes are not counted, because a session reads them only when that lane runs: Muse as the backup, Kimi by name.
 

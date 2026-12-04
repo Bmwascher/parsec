@@ -30,6 +30,7 @@ The hand-written shapes:
 - A known limit the user can see, in a project with no list: `- <time> known limit: <ID or site>, <short form>, full text: <where>`, in place of the list line and with no commit. The short form is a few words; `<where>` is the spec's Goal sentence for a design-time limit, or the reply path and finding ID for a gate-time one. A known limit whose result nothing shows has only its `decision` line, in any project.
 - A waiver: `- <time> waiver: <the stand-in, his reading of the spec, or a claim to probe>, Brandon, "<his words>"`.
 - An owed look: `- <time> owed: <the look or check>, <why>, <what clears it>`.
+- A skipped chain slot: `- <time> skip: <lane> <kind> slot, <pre-flight failed | head refused | no verdict after a rerun | codex unavailable>` (`debate`, "If codex is unavailable").
 - A gate result: `- <time> gate <name>: <commit>, <green | red: reason>`.
 - A smoke: `- <time> smoke: <commit>, <pass | fail: reason>, Brandon, "<his words>"`.
 - The finish: `- <time> finish: <stop and report | merged <commit> | PR <url>>`.
