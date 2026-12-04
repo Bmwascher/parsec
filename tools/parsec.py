@@ -909,13 +909,15 @@ def probe(argv, env=None, timeout=10, stdin_text=None, whole=False):
     prog = shutil.which(argv[0])
     if not prog:
         return None, f"{argv[0]} not found on PATH"
+    p = subprocess.Popen([prog, *argv[1:]], stdin=None if stdin_text is None else subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                         text=True, encoding="utf-8", errors="replace", env=env, creationflags=NO_WINDOW)
     try:
-        r = subprocess.run([prog, *argv[1:]], capture_output=True, text=True, encoding="utf-8", errors="replace",
-                           timeout=timeout, env=env, input=stdin_text, creationflags=NO_WINDOW)
-        out = r.stdout if whole and not r.returncode else (r.stdout + r.stderr).strip()   # P11: agy models' rows are standard output, as printed; a line on standard error is no row (Sol F7, Astra F9); unstripped, so no row moves to a line start (Astra F29)
-        return r.returncode, out if whole else out.splitlines()[0] if out else ""
+        so, se = p.communicate(stdin_text, timeout)
     except subprocess.TimeoutExpired:
+        kill_tree(p)                             # 2026-12-03: run() ended cmd.exe alone at the limit, then waited on the pipes that codex.CMD's child held (35.2 s, not 10); the child is alive here, so the tree is found
         return None, "timed out after 10 s"
+    out = so if whole and not p.returncode else (so + se).strip()   # P11: agy models' rows are standard output, as printed; a line on standard error is no row (Sol F7, Astra F9); unstripped, so no row moves to a line start (Astra F29)
+    return p.returncode, out if whole else out.splitlines()[0] if out else ""
 
 
 def freshness(good, ver, url, after=None):
