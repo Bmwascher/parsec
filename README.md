@@ -138,11 +138,11 @@ These are the reviewers from other companies. They run the design debate before 
 
 | Rank | Lane | Model | When it runs |
 |---|---|---|---|
-| **Chain, first** | `sol` | ![GPT-6.2 Sol](https://img.shields.io/badge/GPT--6.2_Sol-via_codex-10a37f?style=flat-square) | Every gate, first in the chain (second when the project's config names Astra); a review you ask for, unless you name another lane |
-| **Chain, second** | `astra` | ![GPT-6.2 Astra](https://img.shields.io/badge/GPT--6.2_Astra-via_codex-10a37f?style=flat-square) | Every gate, after Sol (first when the project's config names it); a review you ask for or a panel, when you say "use Astra" |
+| **Chain, first** | `sol` | ![GPT-6.2 Sol](https://img.shields.io/badge/GPT--6.2_Sol-via_codex-10a37f?style=flat-square) | Every gate, first in the chain (second when the project's config names Astra); a review you ask for, unless you name another lane or the config's `codex_lane` names Astra |
+| **Chain, second** | `astra` | ![GPT-6.2 Astra](https://img.shields.io/badge/GPT--6.2_Astra-via_codex-10a37f?style=flat-square) | Every gate, after Sol (first when the project's config names it); a review you ask for or a panel, when you say "use Astra"; a review you ask for with no lane named, when the config's `codex_lane` names it |
+| **Chain, third** | `neon` | ![Gemini 4 Neon](https://img.shields.io/badge/Gemini_4_Neon-via_agy-4285f4?style=flat-square) | Every gate, after Astra; a review you ask for or a panel, when you say "Gemini" or "Google" |
 | **Backup** | `muse` | ![Muse Wonder Full](https://img.shields.io/badge/Muse_Wonder_Full-via_muse-0866ff?style=flat-square) | Only when codex is unavailable and you approve, or the config approves it in advance |
 | **By name** | `kimi` | ![Kimi K3.1 Pro](https://img.shields.io/badge/Kimi_K3.1_Pro-via_kimi-5f3dc4?style=flat-square) | When you name it; in a gate, one more slot after Neon |
-| **Chain, third** | `neon` | ![Gemini 4 Neon](https://img.shields.io/badge/Gemini_4_Neon-via_agy-4285f4?style=flat-square) | Every gate, after Astra; a review you ask for or a panel, when you say "Gemini" or "Google" |
 
 #### Last look
 
@@ -358,7 +358,7 @@ A rare case is not always worth code. A finding that asks for handling of a case
 - **Every finding gets an answer:** a fix, a refutation with cited evidence, a known limit, or an escalation to you. Silence is not an answer. The session closes a known limit only when the reviewer graded the finding Minor on its own finding line; one graded Critical or Important there, a `round collect` regrade included, closes only by your ruling.
 - **A refutation needs proof.** The driver checks it against the source before it goes into the next brief. For a claim about a test, that can mean breaking the code in a scratch copy and showing the test fails.
 - **A design or diff debate ends** on a PASS, on a FIX with only Minor findings left, or after 2 rounds with a verdict; the second round runs only when the first had a Critical or Important finding. Its findings are answered, and the next lane in the chain, or after the last lane the Fable look, reviews the result. The Opus pre-review ends on a round with no new Critical or Important finding and no contested point left open.
-- **Two rounds is the cap** for each lane in a design or diff debate. A lane runs past it only on your word, for the last look's confirming round, or after a restarted gate; a blocking finding from such a round is fixed and then goes to you. The pre-review and a panel pause and ask you after five rounds. A spent budget never counts as a pass.
+- **Two rounds is the cap** for each lane in a design or diff debate. A lane runs past it only on your word, for the last look's confirming round, or after a restarted gate, whose lanes get their 2 rounds again; a blocking finding from a round on your word or the confirming round is answered and then goes to you. The pre-review and a panel pause and ask you after five rounds. A spent budget never counts as a pass.
 - **A point contested twice** with evidence on both sides, in one lane or across lanes, goes to you at once.
 - **Reviewers keep their memory.** A CLI lane (Sol, Astra, Muse, Kimi or Neon) is resumed each round and must answer a continuity question. If it can't, the next round starts fresh with its earlier replies attached as evidence. An Opus or Fable agent is resumed by its id: `round collect --agent-id` records the id, and `round prepare --resume` checks it.
 
