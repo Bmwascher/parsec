@@ -636,8 +636,8 @@ def prepare(args, launch):
         program(row := lane_row(args.lane))      # before anything is written (2026-09-23 last look: a new panel's folder was)
     warnings = []
     sent = assemble(args.brief, args.kind, args.lane, getattr(args, "resume", None), warnings)   # before any write: a refused brief leaves nothing behind
-    if args.round > 5:
-        warnings.append(f"{args.lane}'s {args.kind} round {args.round}: past five rounds of one lane and kind the skill asks Brandon (old item 24)")
+    if args.round > (cap := 2 if args.kind in ("design", "diff") else 5):   # review-chain (Brandon, 2026-12-03: "cap all reviews at 2 rounds"): a warning, never a refusal; a pre-review, a panel and a last look keep 5
+        warnings.append(f"{args.lane}'s {args.kind} round {args.round}: past the cap of {cap} rounds of one lane and kind, so it runs only on Brandon's word" + ", as the last look's confirming round or after a gate restart" * (cap == 2) + " (debate; old item 24)")
     stale = folder.exists() and not (folder / "record.json").is_file() and (folder / "pending.json").is_file()
     if stale and cli:                            # before the number check: an uncollected old-style round named round 1 (Kimi r2); a CLI round may still run
         raise Exit(64, f"{folder} was never collected: run round collect first")
