@@ -2,6 +2,26 @@
 
 Newest first. Each section opens with plain words for the user; the detail follows.
 
+## v0.1.61 (2026-12-03)
+
+Each review gate now uses three reviewers from other companies, not one. Sol, then Astra, then Neon review the spec before the build, and they review the diff after it. Each of them stops after two rounds, and the next reviewer reads the answers to the one before. Before, one reviewer ran until a round had no new Critical or Important findings, and the session asked Brandon after five rounds. Brandon chose the order and the limit of two rounds.
+
+- The order of a gate is the chain: Sol, Astra, Neon, then the Fable look. The diff gate starts with the Opus pre-review, as before. If `codex_lane` in the config names Astra, Astra goes before Sol.
+- A design or diff debate ends on a PASS, on a FIX with only Minor findings, or after 2 rounds with a verdict. The second round runs only when the first round had Critical or Important findings. A round with no verdict does not count.
+- When a debate ends, the session answers its findings and the next lane reviews the result. No lane confirms its own last fix.
+- The session skips a lane that cannot run, and the ledger gets a `skip` line. The session skips Neon when its pre-flight fails, when the tool refuses the head, or when its round gives no verdict after one rerun. A red quota line alone does not skip it.
+- If codex is unavailable, Muse can take the slot of Sol, as before. The session skips the slot of Astra, and Neon runs.
+- A gate counts as degraded only when no lane from another company gave a verdict since the start or the restart of the gate.
+- After a fix from the Fable last look, one more round runs to confirm the fix. It runs on the first chain lane that gave a verdict and can still run. If that round has Critical or Important findings, the session answers them and then asks Brandon.
+- A lane from outside the chain that Brandon names for a gate, such as Kimi, runs after Neon. "Use fast" for a gate applies to Sol and to Astra.
+- A review that Brandon asks for uses one lane with the same limit of 2 rounds. Its summary says when the review reached the limit.
+- The Opus pre-review ends as before and keeps its limit of 5 rounds. A panel keeps its limit of 5 rounds.
+- The tool gives a warning on a design or diff round after round 2. Before, it gave the warning after round 5. The round still runs. The other kinds of round keep the warning after round 5.
+- Known limit: a design review that Brandon asks for can stop at its limit with Critical or Important findings open. Then `verify` shows NO-PASS-YET until a later design review passes.
+- The model notes, the comments in `lanes.toml` and the README now say that Astra and Neon run in each gate.
+- The limits: `tools/parsec.py` is 1,199 lines, under its limit of 1,331. `tools/hooks.py` is 111 lines, under its limit of 116. The tests are 1,697 lines, at their limit of 1,697.
+- The prose is 14,335 words, under its limit of 15,000. The limit for one skill rose from 1,600 to 1,846 words, which is the size of the debate skill with the new rules. The change first cut two sentences that gave a rule a second time.
+
 ## v0.1.60 (2026-12-03)
 
 A check of a CLI now stops at its limit of 10 seconds. Before, the doctor and the pre-flight could wait much longer when the CLI was a Windows command file, as codex is. A test call with a limit of 10 seconds returned after 35 seconds. A code review of the last release found this defect in older code, and Brandon gave the go for the fix.
