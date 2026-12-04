@@ -1,6 +1,6 @@
 ---
 name: brainstorm
-description: Use when Brandon says "brainstorm", "design" or "plan" a feature, or hands over a phase or handoff to build. The conversation and the orchestration from a request to an approved or waived spec, a recorded go and one pre-build debate. Not for a bug fix that needs no design (that is bounded work, see the classification).
+description: Use when Brandon says "brainstorm", "design" or "plan" a feature, or hands over a phase or handoff to build. The conversation and the orchestration from a request to an approved or waived spec, a recorded go and the pre-build debate. Not for a bug fix that needs no design (that is bounded work, see the classification).
 ---
 
 # brainstorm
@@ -44,7 +44,7 @@ Nothing is built without one. When the spec stands so, the driver asks, before t
 
 ## The pre-build debate
 
-One debate over `spec.md`, `--kind design`, run by `debate` on the cross-vendor lane, then the Fable design look (`debate`, "The Fable looks"). When both end, the driver posts what they changed and:
+The chain over `spec.md` (`debate`, "The chain"), `--kind design`, then the Fable design look (`debate`, "The Fable looks"). When both end, the driver posts what they changed and:
 
 - continues to `build` if a go is on record and neither changed what the feature does;
 - pauses and asks when no go is on record, or when either changed what the feature does (a new behaviour, a dropped one, a different interface).

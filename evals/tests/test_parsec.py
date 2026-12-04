@@ -267,13 +267,13 @@ def test_rerun_rule(env):
     assert code == 64 and "astra's next design round is 2" in out and rnd(e, 3, "kimi")[0] == 64   # 2026-09-22 KitnEssentials: a first round ran as r3
     e.mp.setenv("FAKE_STDOUT", "no header at all\n")
     code, out = rnd(e, 2, "astra", "design", "--fresh")
-    assert e.record("design", 2, "astra")["session"] == "unknown"
+    assert e.record("design", 2, "astra")["session"] == "unknown" and "past the cap" not in "".join(e.record("design", 2, "astra")["warnings"])   # review-chain B4: round 2 is inside the cap
     code, out = rnd(e, 3)
-    assert "resume" not in e.calls()[-1] and "fresh round" in "".join(e.record("design", 3, "astra")["warnings"])
-    old = e.feat / "rounds" / "design-r3-sol"                     # r1 (Sol): an old-style round with no verdict reruns under its number
-    old.mkdir()
+    w = "".join(e.record("design", 3, "astra")["warnings"]); assert "resume" not in e.calls()[-1] and "fresh round" in w and "astra's design round 3: past the cap of 2 rounds of one lane and kind" in w   # review-chain B6 (Brandon, 2026-12-03: "cap all reviews at 2 rounds")
+    (old := e.feat / "rounds" / "design-r3-sol").mkdir()          # r1 (Sol): an old-style round with no verdict reruns under its number
     (old / "record.json").write_text(json.dumps({"kind": "design", "round": 3, "lane": "sol", "verdict": "NONE", "end": "9"}), encoding="utf-8")
     assert rnd(e, 3, "sol", "design", "--fresh")[0] == 0 and (old.parent / "design-r3-sol.dead1" / "record.json").is_file()
+    (p5 := old.parent / "prereview-r5-opus").mkdir(); (p5 / "record.json").write_text(json.dumps({"kind": "prereview", "round": 5, "lane": "opus", "verdict": "PASS", "end": "9"}), encoding="utf-8"); assert run(e, "round", "prepare", "--feature", "09-22-x", "--kind", "prereview", "--round", "6", "--lane", "opus", "--brief", str(e.brief), "--head", e.head, "--base", e.base)[0] == 0 and "opus's prereview round 6: past the cap of 5 rounds of one lane and kind" in "".join(json.loads((old.parent / "prereview-r6-opus" / "pending.json").read_text(encoding="utf-8"))["warnings"])   # review-chain B7 (Sol design r1 F8): the other kinds keep the warning past 5
     stale = e.feat / "rounds" / "design-r4-kimi"                   # Kimi r2: an uncollected old-style round was refused toward round 1
     stale.mkdir()
     (stale / "pending.json").write_text("{}", encoding="utf-8")
@@ -943,7 +943,7 @@ def test_regrade_without_trigger(env):
     out = ll("opus", 2, fix, "--resume", "y-1")
     assert "ask the one confirming question for the PASS" in out and "goes to Brandon" not in out, out
     out = ll("fable", 2, fix, "--resume", "z-9") + ll("opus", 3, "F1 · Important: no trigger.\n", "--resume", "y-1") + ll("opus", 3, fix, "--resume", "y-1")   # design r3 F18: the confirming question itself, after the look's recorded FIX: on an unknown session, and (design look r1 F2) on the session the look recorded, (diff r1 F3) retried after a NONE
-    assert out.count("warning: no Critical or Important finding stands after the regrade: this FIX answers the one confirming question, and a second FIX goes to Brandon") == 2 and "ask the one confirming question for the PASS" not in out, out
+    assert out.count("warning: no Critical or Important finding stands after the regrade: this FIX answers the one confirming question, and a second FIX goes to Brandon") == 2 and "ask the one confirming question for the PASS" not in out and "past the cap" not in out, out   # review-chain B7: a last look's round 3 is inside its cap of 5
 
 
 # row 14f: what the brief names reaches the package (2026-09-28 audit: notes.md and a canvas file no package held; gate logs in 4 of 16 phases)
@@ -973,7 +973,7 @@ def test_named_evidence(env):
     assert "no --file named like a gate log" in rnd(e, 2, "sol", "diff")[1]
     for name in ("gate-log.txt", "latest-checkout-checksums.md"):            # field audit 4: Moving Day phase 7's smoke and AceGUI files kept the warning silent; pre-review F5: so did a word holding "test"; Sol F1: and "checksums"
         (e.tmp / name).write_text("busted: 9 passed\n", encoding="utf-8")
-    assert "like a gate log" in rnd(e, 3, "sol", "diff", "--file", str(e.tmp / "latest-checkout-checksums.md"))[1] and "like a gate log" not in rnd(e, 4, "sol", "diff", "--file", str(e.tmp / "gate-log.txt"))[1]
+    r3 = rnd(e, 3, "sol", "diff", "--file", str(e.tmp / "latest-checkout-checksums.md"))[1]; assert "like a gate log" in r3 and "sol's diff round 3: past the cap of 2 rounds" in r3 and "like a gate log" not in rnd(e, 4, "sol", "diff", "--file", str(e.tmp / "gate-log.txt"))[1]   # review-chain B6: a diff round past 2 warns
 
 
 # row 14g: the Muse pre-flight and doctor row; Muse has no login status command, so auth.json's presence (2026-10-12)

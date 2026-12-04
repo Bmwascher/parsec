@@ -9,11 +9,11 @@ One file per CLI and per model, holding only what a driver acts on, each fact da
 | `author` | `opus.md` | `agents/author.md` |
 | `reviewer-opus` | `opus.md` | `agents/reviewer-opus.md` |
 | `reviewer-fable` | `fable.md` | `agents/reviewer-fable.md` |
-| Sol lane (default) | `codex-cli.md`, `sol.md` | `lanes.toml`, row `sol` |
-| Astra lane (alternate, by name) | `codex-cli.md`, `astra.md` | `lanes.toml`, row `astra` |
+| Sol lane (each gate's chain, first unless `codex_lane` names Astra; the default) | `codex-cli.md`, `sol.md` | `lanes.toml`, row `sol` |
+| Astra lane (each gate's chain, second unless `codex_lane` names it) | `codex-cli.md`, `astra.md` | `lanes.toml`, row `astra` |
 | Muse lane (backup) | `muse-cli.md`, `muse-wonder-full.md` | `lanes.toml`, row `muse` |
 | Kimi lane (by name) | `kimi-cli.md`, `kimi-k3.1-pro.md` | `lanes.toml`, row `kimi`; effort in the lane home |
-| Neon lane (by name) | `agy-cli.md`, `neon.md` | `lanes.toml`, row `neon` |
+| Neon lane (third in each gate's chain) | `agy-cli.md`, `neon.md` | `lanes.toml`, row `neon` |
 | Driver | `opus.md` on Opus | the session's own model; not pinned by the plugin |
 
 ## Seat-invariant rules

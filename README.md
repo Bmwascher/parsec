@@ -76,13 +76,13 @@ flowchart TD
     I --> S[Author writes the spec]:::brainstorm
     S --> A{You approve the spec,<br/>delegate it or waive your reading}:::you
     A --> G{Go?}:::you
-    G --> DD[Design debate over the spec<br/>cross-vendor lane vs. author]:::review
+    G --> DD[Design chain over the spec<br/>Sol, Astra, Neon vs. author]:::review
     DD --> FD[Fable design look<br/>fresh eyes on the spec]:::review
     FD --> B[Your session builds it<br/>test first, one commit per step]:::build
 
     B --> P[Opus pre-review]:::review
     BW --> P
-    P --> X[Cross-vendor diff debate]:::review
+    P --> X[Diff chain<br/>Sol, Astra, Neon]:::review
     X --> L[Fable last look<br/>fresh eyes on the final head]:::review
     L --> F([Finish: stop and report,<br/>or merge / PR if the project says so]):::done
 
@@ -138,18 +138,18 @@ These are the reviewers from other companies. They run the design debate before 
 
 | Rank | Lane | Model | When it runs |
 |---|---|---|---|
-| **Primary** | `sol` | ![GPT-6.2 Sol](https://img.shields.io/badge/GPT--6.2_Sol-via_codex-10a37f?style=flat-square) | Every debate, unless you name another lane |
-| **Secondary** | `astra` | ![GPT-6.2 Astra](https://img.shields.io/badge/GPT--6.2_Astra-via_codex-10a37f?style=flat-square) | When you say "use Astra", or when the project's config makes it the default |
+| **Chain, first** | `sol` | ![GPT-6.2 Sol](https://img.shields.io/badge/GPT--6.2_Sol-via_codex-10a37f?style=flat-square) | Every gate, first in the chain (second when the project's config names Astra); a review you ask for, unless you name another lane, or name none and the config's `codex_lane` names Astra |
+| **Chain, second** | `astra` | ![GPT-6.2 Astra](https://img.shields.io/badge/GPT--6.2_Astra-via_codex-10a37f?style=flat-square) | Every gate, after Sol (first when the project's config names it); a review you ask for or a panel, when you say "use Astra"; a review you ask for with no lane named, when the config's `codex_lane` names it |
+| **Chain, third** | `neon` | ![Gemini 4 Neon](https://img.shields.io/badge/Gemini_4_Neon-via_agy-4285f4?style=flat-square) | Every gate, after Astra; a review you ask for or a panel, when you say "Gemini" or "Google" |
 | **Backup** | `muse` | ![Muse Wonder Full](https://img.shields.io/badge/Muse_Wonder_Full-via_muse-0866ff?style=flat-square) | Only when codex is unavailable and you approve, or the config approves it in advance |
-| **By name** | `kimi` | ![Kimi K3.1 Pro](https://img.shields.io/badge/Kimi_K3.1_Pro-via_kimi-5f3dc4?style=flat-square) | When you name it |
-| **By name** | `neon` | ![Gemini 4 Neon](https://img.shields.io/badge/Gemini_4_Neon-via_agy-4285f4?style=flat-square) | When you say "Gemini" or "Google" |
+| **By name** | `kimi` | ![Kimi K3.1 Pro](https://img.shields.io/badge/Kimi_K3.1_Pro-via_kimi-5f3dc4?style=flat-square) | When you name it; in a gate, one more slot after Neon |
 
 #### Last look
 
 ![Seat](https://img.shields.io/badge/seat-reviewer--fable-7048e8?style=flat-square)
 ![Model](https://img.shields.io/badge/Claude_Fable_5.2-high_effort-d97757?style=flat-square)
 
-A fresh agent that reads the final head once every other review has passed. Its PASS names the exact commit that ships. Before the build, it gives the spec the same fresh look once the design debate has passed. The same seat also sits on panels, answers polls and gives advice when two positions need an outside view.
+A fresh agent that reads the final head once the chain has ended. Its PASS names the exact commit that ships. Before the build, it gives the spec the same fresh look once the design chain has ended. The same seat also sits on panels, answers polls and gives advice when two positions need an outside view.
 
 > [!TIP]
 > Model notes in [`models/`](models/) record what each model and CLI actually does, each fact dated or marked UNMEASURED. Swapping a model means re-deciding its effort level from that model's own guide, because "high" doesn't mean the same amount of thinking across companies.
@@ -167,7 +167,7 @@ A fresh agent that reads the final head once every other review has passed. Its 
 | Git | Worktrees, diffs, commits | ✅ Yes |
 | PowerShell 7 | Every shell step (never Windows PowerShell 5.1) | ✅ Yes, on Windows |
 | `codex` CLI, logged in | The Sol and Astra lanes | ✅ Yes, for cross-vendor review |
-| `agy` CLI, logged in | The Neon lane, by name | ➖ No |
+| `agy` CLI, logged in | The Neon lane, third in each gate's chain | ➖ No (its slot is skipped) |
 | `muse` CLI (Muse Code), signed in | The Muse backup lane | ➖ No |
 | `kimi` CLI, logged in | The Kimi lane, by name | ➖ No |
 
@@ -247,7 +247,7 @@ docs_root = "C:/Users/Brandon/Documents/KitnDev/_parsec/KitnUI"  # where feature
 worktrees = "C:/Users/Brandon/Documents/KitnDev/_worktrees"      # where worktrees go
 
 [reviewer]                       # optional; these are the defaults
-codex_lane          = "sol"      # or "astra"
+codex_lane          = "sol"      # or "astra"; round run's lane when --lane is omitted, and the gates' first lane
 backup_substitution = "ask"      # or "approved": Muse when codex is unavailable
 
 [[context]]                      # the reviewer's rubric, read first
@@ -285,14 +285,14 @@ You talk to it in plain words, and the skills trigger on what you say.
 | You say | What runs |
 |---|---|
 | "Brainstorm a keybind export feature" / "plan" | `brainstorm`: sort the request, interview, spec |
-| "Go" | Records the go; the design debate and the Fable design look run, then `build` |
+| "Go" | Records the go; the design chain and the Fable design look run, then `build` |
 | "Fix the nil check in the timer" | Bounded work: build, commit, then the diff gate |
 | "Get a cross-vendor review of this branch" | `debate` on the files or branch you name |
 | "Run a panel on whether to split this module" | `panel`: two or more lanes answer one question blind |
 | "Poll Fable" | One Fable second opinion, answered in chat |
-| "Use Astra" | The Astra lane instead of Sol for that debate |
-| "Use Gemini" or "Use Google" | The Neon lane for that debate or panel |
-| "Use fast" | Priority service for that one debate only |
+| "Use Astra" | The Astra lane instead of Sol, for a review you ask for or a panel; a gate runs it already |
+| "Use Gemini" or "Use Google" | The Neon lane, for a review you ask for or a panel; a gate runs it already |
+| "Use fast" | Priority service for that one debate, or both codex slots of that gate |
 | `/parsec:doctor` | The health table |
 
 Every long step runs **in the background with a readable name**, so you can see what's happening at a glance. After each review round, the session posts a short summary without waiting for you:
@@ -307,7 +307,7 @@ Every long step runs **in the background with a readable name**, so you can see 
 > - **F4 · Important:** the swap rests on a group event nobody has verified.<br>→ **You decide** (see above).
 > - **F5 · Minor:** the second-pull claim needs a precondition.<br>→ **Refute:** stated in the spec's section 3.
 >
-> **Next:** author edits, then round 3.
+> **Next:** author edits, then Astra's round 1.
 
 <details>
 <summary><b>The background task names you'll see</b></summary>
@@ -330,7 +330,7 @@ Fable Last Look
 
 ## How a review works
 
-A **round** is one reviewer reading one package and returning one verdict. A **debate** is a series of rounds on the same question until it settles.
+A **round** is one reviewer reading one package and returning one verdict. A **debate** is a series of rounds on the same question until it settles or reaches its cap.
 
 ### Verdicts and severity
 
@@ -357,25 +357,25 @@ A rare case is not always worth code. A finding that asks for handling of a case
 
 - **Every finding gets an answer:** a fix, a refutation with cited evidence, a known limit, or an escalation to you. Silence is not an answer. The session closes a known limit only when the reviewer graded the finding Minor on its own finding line; one graded Critical or Important there, a `round collect` regrade included, closes only by your ruling.
 - **A refutation needs proof.** The driver checks it against the source before it goes into the next brief. For a claim about a test, that can mean breaking the code in a scratch copy and showing the test fails.
-- **A debate ends** on a round with no new Critical or Important finding and no contested point left open.
-- **Five rounds is the cap,** for each lane in each phase. After that the session pauses and asks you. A spent budget never counts as a pass.
-- **A point contested twice** with evidence on both sides goes to you at once.
+- **A design or diff debate ends** on a PASS, on a FIX with only Minor findings left, or after 2 rounds with a verdict; the second round runs only when the first had a Critical or Important finding. In a gate, its findings are answered, and the next lane in the chain, or after the last lane the Fable look, reviews the result; a review you ask for ends there, and its summary says when the cap is reached. The Opus pre-review ends on a round with no new Critical or Important finding and no contested point left open.
+- **Two rounds is the cap** for each lane in a design or diff debate. A lane runs past it only on your word, for the last look's confirming round, or after a restarted gate, whose lanes get their 2 rounds again; a blocking finding from a round on your word or the confirming round is answered and then goes to you. The pre-review and a panel pause and ask you after five rounds of one lane. A spent budget never counts as a pass.
+- **A point contested twice** with evidence on both sides, in one lane or across lanes, goes to you at once.
 - **Reviewers keep their memory.** A CLI lane (Sol, Astra, Muse, Kimi or Neon) is resumed each round and must answer a continuity question. If it can't, the next round starts fresh with its earlier replies attached as evidence. An Opus or Fable agent is resumed by its id: `round collect --agent-id` records the id, and `round prepare --resume` checks it.
 
 ### The diff gate
 
-After the build, three reviewers look at the diff in order:
+After the build, the reviewers below look at the diff in order:
 
 | Step | Reviewer | Its job |
 |---|---|---|
 | 1 | ![Opus](https://img.shields.io/badge/Opus-pre--review-d97757?style=flat-square) | Catches the obvious before the cross-vendor quota is spent |
-| 2 | ![Sol](https://img.shields.io/badge/Sol-cross--vendor_debate-10a37f?style=flat-square) | Debates the diff to a settled verdict; Astra, Kimi or Neon by name, Muse only with approval |
+| 2 | ![Chain](https://img.shields.io/badge/Sol,_Astra,_Neon-cross--vendor_chain-10a37f?style=flat-square) | Sol, then Astra, then Neon each debate the diff for at most 2 rounds, and the next lane reads the answered head; Kimi by name as one more slot, Muse only with approval |
 | 3 | ![Fable](https://img.shields.io/badge/Fable-last_look-d97757?style=flat-square) | A *fresh* agent reviews the final head. The version bump is the last commit before it, so its PASS names the exact commit that ships, or the commit of a "fix now" Minor its confirming question covers. |
 
 An unrefuted blocking finding anywhere in the gate is fixed by the session, on a designed feature as a build step with its failing test first, unless the session reads it as a known limit: then it goes to you. One refuted as "not reachable" gets no code. A known limit gets no code either, and its line goes where `setup` says: one line in your project's list, or, with no list configured or a result nothing shows, a ledger line and no commit. Only the commit that the final PASS names is ever merged.
 
 > [!WARNING]
-> **A gate with no cross-vendor lane is degraded, never a PASS**, except a small change in bounded work: one you can judge from the diff alone, 20 or fewer changed lines in 2 or fewer files (test files count only toward the lines), no new or changed API call, hook, event handler or timing, and no Critical or Important in any Opus pre-review round. The driver records why in the ledger, and the Fable last look still runs. A Critical or Important in that last look makes it not small: after the answer, a fix or a refutation, the cross-vendor round runs on the head it leaves, then Fable's confirming question. If codex is down and Muse isn't approved, the round is recorded as degraded and the finish report says so.
+> **A gate in which no cross-vendor lane gave a verdict since its start or restart is degraded, never a PASS**, except a small change in bounded work: one you can judge from the diff alone, 20 or fewer changed lines in 2 or fewer files (test files count only toward the lines), no new or changed API call, hook, event handler or timing, and no Critical or Important in any Opus pre-review round. The driver records why in the ledger, and the Fable last look still runs. A Critical or Important in that last look makes it not small: after the answer, a fix or a refutation, the chain runs on the head it leaves, then Fable's confirming question. A gate with codex down stays full when Neon, or a codex lane before codex went down, gave a verdict since the gate's start or restart; with no such verdict from any cross-vendor lane it is recorded as degraded and the finish report says so.
 
 ### Panels and polls
 
@@ -515,7 +515,7 @@ The plugin stays lean because its size limits fail the build. An addition that w
 | All tests | 1,697 lines |
 | The frozen checkers | 522 lines |
 | All skill, template, agent and model prose | 15,000 words |
-| Any one skill | 1,600 words |
+| Any one skill | 1,846 words |
 
 The notes for the Muse and Kimi lanes are not counted, because a session reads them only when that lane runs: Muse as the backup, Kimi by name.
 

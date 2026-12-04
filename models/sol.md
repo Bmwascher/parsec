@@ -1,6 +1,6 @@
 # GPT-6.2 Sol (`gpt-6.2-sol`)
 
-The default codex lane from 2026-09-22 (Brandon's word); GPT-6.2 from 2026-11-17 (was `gpt-6.1-sol`). Same CLI, flags and brief shape as Astra; only the id in `lanes.toml` differs.
+The default codex lane from 2026-09-22 (Brandon's word), and in each gate's chain from 2026-12-03, first unless `codex_lane` names Astra; GPT-6.2 from 2026-11-17 (was `gpt-6.1-sol`). Same CLI, flags and brief shape as Astra; only the id in `lanes.toml` differs.
 
 ## Dated facts
 
