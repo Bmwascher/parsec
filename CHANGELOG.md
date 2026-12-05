@@ -2,6 +2,16 @@
 
 Newest first. Each section opens with plain words for the user; the detail follows.
 
+## v0.1.63 (2026-12-05)
+
+A Neon review no longer stops when the reviewed code holds some texture or icon files. Before, agy sent such a file to Gemini as an image type that Gemini refuses. Then the review ended with no reply. This occurred four times in one project. Now the tool does not let Neon open those files. Neon says that it could not read them, and the review continues.
+
+- The agy tool sends a file that starts with the bytes `00 00 01 00` or `00 00 02 00` to the model as `image/x-icon`. An uncompressed TGA texture starts with `00 00 02 00`. Gemini answers with error 400, and the run ends.
+- When the tool starts a Neon round, it finds each such file. It looks in the review tree, in its evidence copies, and in each file or folder that the round reads outside the tree. It adds one deny rule with the exact path of each file. Then the agy tool refuses the read, and the review continues. The agy tool matched no rule with a wildcard, so each file gets its own rule.
+- The Neon settings are now in the file `agy-settings.json` in the round folder. One reference folder holds 1,936 such files, and their rules are too long for a Windows command line. The five usual deny rules stay first, because the agy log cuts the settings line at 15,000 characters.
+- `models/agy-cli.md` records the probes on agy 1.5.24 and names 1.5.24 as the version in use.
+- There are two known limits. A file that the tool cannot open, in a folder that Neon reads, stops the start of the round. Two folders that overlap give a file two identical rules, which refuse the same file.
+
 ## v0.1.62 (2026-12-03)
 
 This release corrects three small text errors that the last review of the previous release found. The overview of the reviewers now lists all five. The line about Neon is correct for both orders of the chain. One kind of review round had no end in the rules, and it has one now.
