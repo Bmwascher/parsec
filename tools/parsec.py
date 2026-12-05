@@ -34,6 +34,7 @@ MUSE_FLAGS = ["exec", "--contributor-mode", "off",                  # 2026-10-12
               "--no-foreign-personal-context",                      # P3: without it, ~/.claude/CLAUDE.md reached the model
               "--sandbox-network", "restricted"]                    # D2, unmeasured with the shell off; never --trust-workspace: it loads the project's rules and skills (P1, P4)
 AGY_DENY = ["write_file(*)", "command(*)", "read_url(*)", "execute_url(*)", "mcp(*)"]   # 2026-11-20: agy's default mode wrote a file and ran git log (P2); writes and commands came back as tool errors and the review went on (P4, P8, C2); fetch and MCP refusal unprobed
+AGY_ICONS = (b"\x00\x00\x01\x00", b"\x00\x00\x02\x00")   # 2026-12-05 P1: agy types a file that starts so (an uncompressed TGA too) as image/x-icon and sends it; Gemini answers 400 and the run ends with no review (4 AES runs)
 PROMPT = "Read the file .parsec/brief.md and follow it exactly."   # kimi, muse and neon; nothing a driver typed reaches an argument list
 CONTINUITY = ("\n- This is a resumed round: above the VERDICT line, one line starting `CONTINUITY:` naming the verdict word of your most recent "
               "earlier round in this debate and one finding you raised there, or \"no findings\" if you raised none.\n")   # 2026-09-28 audit: gk-4's derived briefs lost it
@@ -539,9 +540,16 @@ def muse_argv(row, session):
             "--session-id", session, PROMPT]     # one flag starts a new session and resumes an old one (P1, P2); the prompt is last
 
 
+def icon_files(roots):   # each root a file or a folder; 2026-12-05 P3, P5: the Neon lane denies each such file by its exact path, as agy matched no glob (P2)
+    def head(p):
+        with p.open("rb") as f: return f.read(4)
+    return [p for r in roots for p in ([r] if r.is_file() else (Path(d) / n for d, _, ns in os.walk(r) for n in ns)) if head(p) in AGY_ICONS]
+
+
 def neon_argv(row, tree, log, session, read):   # no --mode: auto, held read-only by the settings (P4); the id's suffix picks the effort
+    (settings := log.with_name("agy-settings.json")).write_text(json.dumps({"permissions": {"allow": [f"read_file({p.as_posix()})" for p in read], "deny": AGY_DENY + [f"read_file({p.as_posix()})" for p in icon_files([tree.resolve(), *read])]}}), encoding="utf-8")   # C7: a path context.md names outside the tree was soft-denied without its rule; the tree holds the package's evidence; AGY_DENY first, as agy.log cuts the line at 15,000 characters (P8)
     return [program(row), *row["command"][1:], "-p", PROMPT, "--model", row["model"], "--add-dir", str(tree.resolve()), "--output-format", "json", "--log-file", str(log.resolve()),
-            "--settings", json.dumps({"permissions": {"allow": [f"read_file({p.as_posix()})" for p in read], "deny": AGY_DENY}})] + (["--conversation", session] if session else [])   # C7: a path context.md names outside the tree was soft-denied without its rule
+            "--settings", str(settings.resolve())] + (["--conversation", session] if session else [])   # Opus pre-review F1: a file, as a reference folder held 1,936 icon-typed files, past the Windows limit of 32,767 characters inline (P8: agy reads the path)
 
 
 def codex_session_file(session):
