@@ -4,7 +4,7 @@ Newest first. Each section opens with plain words for the user; the detail follo
 
 ## v0.1.64 (2026-12-06)
 
-Neon now reviews first in each gate. The order is Neon, then Sol, then Astra, then the Fable look, in the design gate and the diff gate. The first reviewer reads the spec or the diff before any fix, and it usually has the most rounds. Brandon has the most usage on Google, so Neon takes that place. Brandon chose this order.
+Neon is now the first reviewer from another company in each gate. The order is Neon, then Sol, then Astra, then the Fable look, in the design gate and the diff gate. The diff gate starts with the Opus pre-review, as before. The first reviewer of the chain usually has the most rounds. Brandon has the most usage on Google, so Neon takes that place. Brandon chose this order.
 
 - The chain sentence of the debate skill names the new order. `codex_lane` now picks the first of the two codex lanes. If it names Astra, the order is Neon, Astra, Sol. A lane that Brandon names from outside the chain, such as Kimi, runs last.
 - Some rules did not change: a skipped slot, the earlier replies that the next lane gets, and continuity. The rule for the extra round after the last look did not change too. They apply with Neon first. If Neon cannot run, the codex lanes run in the order of v0.1.63.
