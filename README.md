@@ -28,7 +28,7 @@ parsec is a [Claude Code](https://claude.com/claude-code) plugin that takes a fe
 |---|---|---|
 | ![Brainstorm](https://img.shields.io/badge/1-Brainstorm-4c6ef5?style=flat-square) | Opus author | It interviews you, then writes a spec: what the feature does, why, the design and how it is tested. |
 | ![Build](https://img.shields.io/badge/2-Build-2f9e44?style=flat-square) | Your session | Builds from the spec in steps: a failing test first, then the code, the whole suite, then the commit. |
-| ![Review](https://img.shields.io/badge/3-Review-7048e8?style=flat-square) | Sol, Astra, Neon, Opus, Fable | Before you commit to something, a model from a *different company* reads the work cold and argues with it until the findings are settled. |
+| ![Review](https://img.shields.io/badge/3-Review-7048e8?style=flat-square) | Neon, Sol, Astra, Opus, Fable | Before you commit to something, a model from a *different company* reads the work cold and argues with it until the findings are settled. |
 
 Five skills carry the rules. One Python file, `tools/parsec.py`, does the mechanical work: it packages review rounds, launches the other companies' command-line tools and records every verdict.
 
@@ -76,13 +76,13 @@ flowchart TD
     I --> S[Author writes the spec]:::brainstorm
     S --> A{You approve the spec,<br/>delegate it or waive your reading}:::you
     A --> G{Go?}:::you
-    G --> DD[Design chain over the spec<br/>Sol, Astra, Neon vs. author]:::review
+    G --> DD[Design chain over the spec<br/>Neon, Sol, Astra vs. author]:::review
     DD --> FD[Fable design look<br/>fresh eyes on the spec]:::review
     FD --> B[Your session builds it<br/>test first, one commit per step]:::build
 
     B --> P[Opus pre-review]:::review
     BW --> P
-    P --> X[Diff chain<br/>Sol, Astra, Neon]:::review
+    P --> X[Diff chain<br/>Neon, Sol, Astra]:::review
     X --> L[Fable last look<br/>fresh eyes on the final head]:::review
     L --> F([Finish: stop and report,<br/>or merge / PR if the project says so]):::done
 
@@ -138,11 +138,11 @@ These are the reviewers from other companies. They run the design debate before 
 
 | Rank | Lane | Model | When it runs |
 |---|---|---|---|
-| **Chain, first** | `sol` | ![GPT-6.2 Sol](https://img.shields.io/badge/GPT--6.2_Sol-via_codex-10a37f?style=flat-square) | Every gate, first in the chain (second when the project's config names Astra); a review you ask for, unless you name another lane, or name none and the config's `codex_lane` names Astra |
-| **Chain, second** | `astra` | ![GPT-6.2 Astra](https://img.shields.io/badge/GPT--6.2_Astra-via_codex-10a37f?style=flat-square) | Every gate, after Sol (first when the project's config names it); a review you ask for or a panel, when you say "use Astra"; a review you ask for with no lane named, when the config's `codex_lane` names it |
-| **Chain, third** | `neon` | ![Gemini 4 Neon](https://img.shields.io/badge/Gemini_4_Neon-via_agy-4285f4?style=flat-square) | Every gate, third in the chain; a review you ask for or a panel, when you say "Gemini" or "Google" |
+| **Chain, first** | `neon` | ![Gemini 4 Neon](https://img.shields.io/badge/Gemini_4_Neon-via_agy-4285f4?style=flat-square) | Every gate, first in the chain; a review you ask for or a panel, when you say "Gemini" or "Google" |
+| **Chain, second** | `sol` | ![GPT-6.2 Sol](https://img.shields.io/badge/GPT--6.2_Sol-via_codex-10a37f?style=flat-square) | Every gate, after Neon (last when the project's config names Astra); a review you ask for, unless you name another lane, or name none and the config's `codex_lane` names Astra |
+| **Chain, third** | `astra` | ![GPT-6.2 Astra](https://img.shields.io/badge/GPT--6.2_Astra-via_codex-10a37f?style=flat-square) | Every gate, last in the chain (after Neon and before Sol when the project's config names it); a review you ask for or a panel, when you say "use Astra"; a review you ask for with no lane named, when the config's `codex_lane` names it |
 | **Backup** | `muse` | ![Muse Wonder Full](https://img.shields.io/badge/Muse_Wonder_Full-via_muse-0866ff?style=flat-square) | Only when codex is unavailable and you approve, or the config approves it in advance |
-| **By name** | `kimi` | ![Kimi K3.1 Pro](https://img.shields.io/badge/Kimi_K3.1_Pro-via_kimi-5f3dc4?style=flat-square) | When you name it; in a gate, one more slot after Neon |
+| **By name** | `kimi` | ![Kimi K3.1 Pro](https://img.shields.io/badge/Kimi_K3.1_Pro-via_kimi-5f3dc4?style=flat-square) | When you name it; in a gate, one more slot after the last chain lane |
 
 #### Last look
 
@@ -167,7 +167,7 @@ A fresh agent that reads the final head once the chain has ended. Its PASS names
 | Git | Worktrees, diffs, commits | ✅ Yes |
 | PowerShell 7 | Every shell step (never Windows PowerShell 5.1) | ✅ Yes, on Windows |
 | `codex` CLI, logged in | The Sol and Astra lanes | ✅ Yes, for cross-vendor review |
-| `agy` CLI, logged in | The Neon lane, third in each gate's chain | ➖ No (its slot is skipped) |
+| `agy` CLI, logged in | The Neon lane, first in each gate's chain | ➖ No (its slot is skipped) |
 | `muse` CLI (Muse Code), signed in | The Muse backup lane | ➖ No |
 | `kimi` CLI, logged in | The Kimi lane, by name | ➖ No |
 
@@ -247,7 +247,7 @@ docs_root = "C:/Users/Brandon/Documents/KitnDev/_parsec/KitnUI"  # where feature
 worktrees = "C:/Users/Brandon/Documents/KitnDev/_worktrees"      # where worktrees go
 
 [reviewer]                       # optional; these are the defaults
-codex_lane          = "sol"      # or "astra"; round run's lane when --lane is omitted, and the gates' first lane
+codex_lane          = "sol"      # or "astra"; round run's lane when --lane is omitted, and the gates' first codex lane
 backup_substitution = "ask"      # or "approved": Muse when codex is unavailable
 
 [[context]]                      # the reviewer's rubric, read first
@@ -369,7 +369,7 @@ After the build, the reviewers below look at the diff in order:
 | Step | Reviewer | Its job |
 |---|---|---|
 | 1 | ![Opus](https://img.shields.io/badge/Opus-pre--review-d97757?style=flat-square) | Catches the obvious before the cross-vendor quota is spent |
-| 2 | ![Chain](https://img.shields.io/badge/Sol,_Astra,_Neon-cross--vendor_chain-10a37f?style=flat-square) | Sol, then Astra (Astra first when the project's config names it), then Neon each debate the diff for at most 2 rounds, and the next lane reads the answered head; Kimi by name as one more slot, Muse only with approval |
+| 2 | ![Chain](https://img.shields.io/badge/Neon,_Sol,_Astra-cross--vendor_chain-10a37f?style=flat-square) | Neon, then Sol, then Astra (Astra before Sol when the project's config names it) each debate the diff for at most 2 rounds, and the next lane reads the answered head; Kimi by name as one more slot, Muse only with approval |
 | 3 | ![Fable](https://img.shields.io/badge/Fable-last_look-d97757?style=flat-square) | A *fresh* agent reviews the final head. The version bump is the last commit before it, so its PASS names the exact commit that ships, or the commit of a "fix now" Minor its confirming question covers. |
 
 An unrefuted blocking finding anywhere in the gate is fixed by the session, on a designed feature as a build step with its failing test first, unless the session reads it as a known limit: then it goes to you. One refuted as "not reachable" gets no code. A known limit gets no code either, and its line goes where `setup` says: one line in your project's list, or, with no list configured or a result nothing shows, a ledger line and no commit. Only the commit that the final PASS names is ever merged.
