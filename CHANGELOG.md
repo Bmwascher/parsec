@@ -2,6 +2,16 @@
 
 Newest first. Each section opens with plain words for the user; the detail follows.
 
+## v0.1.64 (2026-12-06)
+
+Neon now reviews first in each gate. The order is Neon, then Sol, then Astra, then the Fable look, in the design gate and the diff gate. The first reviewer reads the spec or the diff before any fix, and it usually has the most rounds. Brandon has the most usage on Google, so Neon takes that place. Brandon chose this order.
+
+- The chain sentence of the debate skill names the new order. `codex_lane` now picks the first of the two codex lanes. If it names Astra, the order is Neon, Astra, Sol. A lane that Brandon names from outside the chain, such as Kimi, runs last.
+- Some rules did not change: a skipped slot, the earlier replies that the next lane gets, and continuity. The rule for the extra round after the last look did not change too. They apply with Neon first. If Neon cannot run, the codex lanes run in the order of v0.1.63.
+- The README, the `lanes.toml` comments and the model notes state the new places. The Review caption of both banners is "Neon · Sol · Opus · Fable".
+- `models/neon.md` says how to compare Neon with the codex lane in the second place. The session counts each Critical or Important result from that lane on a spec or commit that Neon passed. The session does this only when Brandon asks.
+- The tool and the tests did not change. The debate skill has 1,847 words, and the prose has 14,796 words, under its limit of 15,000.
+
 ## v0.1.63 (2026-12-05)
 
 A Neon review no longer stops when the reviewed code holds some texture or icon files. Before, agy sent such a file to Gemini as an image type that Gemini refuses. Then the review ended with no reply. This occurred four times in one project. Now the tool does not let Neon open those files. Neon says that it could not read them, and the review continues.
