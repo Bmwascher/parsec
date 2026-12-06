@@ -1,6 +1,6 @@
 # Gemini 4 Neon (`gemini-4-neon-high`)
 
-The Neon lane, third in each gate's chain from 2026-12-03 (Brandon: "neon (1-2 also) in design is good? It's the top model right now"); elsewhere by name only, from 2026-11-20 (Brandon: "Gemini by name"; "if I ask for google, it's neon first unless asked for Carbon like I would Astra"). Sol stays `round run`'s default. agy runs it; the CLI facts and the read-only settings are in `agy-cli.md`.
+The Neon lane, first in each gate's chain from 2026-12-06 (Brandon: "Yes, start it", to the order Neon, Sol, Astra), third from 2026-12-03 (Brandon: "neon (1-2 also) in design is good? It's the top model right now"); elsewhere by name only, from 2026-11-20 (Brandon: "Gemini by name"; "if I ask for google, it's neon first unless asked for Carbon like I would Astra"). Sol stays `round run`'s default. agy runs it; the CLI facts and the read-only settings are in `agy-cli.md`.
 
 ## Dated facts
 
@@ -10,4 +10,4 @@ The Neon lane, third in each gate's chain from 2026-12-03 (Brandon: "neon (1-2 a
 - A `GEMINI.md` or `AGENTS.md` in the reviewed tree reaches it as rules: a planted one put a word after the VERDICT line, which reads NONE (2026-11-20).
 - A `hooks.json` in a tree's root `.agents/` folder, or in `.agent/`, `_agents/` or `_agent/`, the four names agy's skill `agy-customizations` lists, runs its hooks outside the deny rules (2026-11-20, `agy-cli.md`), so the tool refuses a Neon round on a head whose root tracks any of them in any letter case, as Windows ignores case; review such a head on another lane.
 - Carbon: not listed for Brandon's Google login (2026-11-20); agy offers it only with an API key, Application Default Credentials or an enterprise gateway. Brandon: "C1 Neon only for now".
-- Review quality against Sol: UNMEASURED.
+- Review quality against Sol: UNMEASURED. The comparison (2026-12-06), read by the session from the round records (`rounds\<kind>-r<n>-<lane>\record.json`) only when Brandon asks ("When you ask"): a Critical or Important from the codex lane in slot 2, Sol or Astra ("Slot 2, either lane"), on what Neon passed, matched by the spec's hash (`subject.spec`) in a design gate and by `head` in a diff gate, as a design round's `head` is the ledger base for every slot. A gate gives no comparison when Neon gave no PASS in it (its slot skipped, or ended on a FIX at its cap), when the hash or the head changed between Neon's PASS and the slot-2 lane's first round (a Minor fixed after the PASS), or when no Sol or Astra round ran in slot 2. A reading states how many gates gave one, so no counted finding is never read as a result in Neon's favour.

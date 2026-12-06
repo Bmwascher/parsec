@@ -34,7 +34,7 @@ docs_root = "C:/Users/Brandon/Documents/KitnDev/_parsec/KitnUI"
 worktrees = "C:/Users/Brandon/Documents/KitnDev/_worktrees"
 
 [reviewer]                       # optional; these are the defaults
-codex_lane          = "sol"      # or "astra"; round run's lane when --lane is omitted, and the gates' first lane
+codex_lane          = "sol"      # or "astra"; round run's lane when --lane is omitted, and the gates' first codex lane
 backup_substitution = "ask"      # or "approved": Muse when codex is unavailable
 
 [[context]]                      # read first: the reviewer's rubric
