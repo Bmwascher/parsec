@@ -1,6 +1,6 @@
 # codex CLI
 
-Version in use: codex-cli 0.169.0 (2026-11-17).
+Version in use: codex-cli 0.177.3 (2026-12-11).
 
 ## The lost-rollout error is never transient
 

@@ -6,7 +6,7 @@
 # `latest_after` names the text right before the version in a plain-text answer (agy's banner).
 
 [astra]                                 # last in each gate's chain, second when codex_lane names it (Brandon, 2026-12-03; 2026-12-06); elsewhere by name (2026-09-22)
-model = "gpt-6.2-astra"                 # 2026-11-17: Astra 6.2 (was gpt-6-astra); measurements pending
+model = "gpt-6.3-astra"                 # 2026-12-11: Astra 6.3 (was gpt-6.2-astra, before that gpt-6-astra); measurements pending
 effort = "high"
 command = ["codex"]
 update = ["npm", "install", "-g", "@openai/codex@latest"]
