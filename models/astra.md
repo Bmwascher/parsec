@@ -1,13 +1,13 @@
 # GPT-6.3 Astra (`gpt-6.3-astra`)
 
-In each gate's chain from 2026-12-03 (Brandon: "1-2 Astra rounds"), last from 2026-12-06, second when `codex_lane` names it; elsewhere by name or by `codex_lane`, from 2026-09-22. GPT-6.3 from 2026-12-11 (6.2 from 2026-11-17, `gpt-6-astra` before): probe at `high`: `ready GPT-6`, 8,061 tokens (6.2 the same day: 9,702), codex 0.177.3; cache default effort `medium` (6.2: `low`).
+In each gate's chain from 2026-12-03 (Brandon: "1-2 Astra rounds"), last from 2026-12-06, second when `codex_lane` names it; elsewhere by name or by `codex_lane`, from 2026-09-22. GPT-6.3 from 2026-12-11 (6.2 from 2026-11-17, `gpt-6-astra` before): probe at `high`: `ready GPT-6`, 8,061 tokens (6.2 the same day: 9,702, after reading the shared instructions), codex 0.177.3; cache default effort `medium` (6.2: `low`).
 
 Vendor guides: OpenAI's Astra guide of 2026-09-05 (URL not recorded); its GPT-6.2 API guide (developers.openai.com/api/docs/guides/latest-model/gpt-6.2-astra.md, fetched 2026-11-17); the Codex guide (learn.chatgpt.com/guides/prompting-gpt-6-2-astra, same day, undated); the GPT-6.3 API guide (developers.openai.com/api/docs/guides/latest-model/gpt-6.3-astra.md, fetched 2026-12-11, undated): from 6.2, change only the id and keep the effort.
 
 ## Settings
 
-- Effort `high`, pinned per call in `lanes.toml` (2026-09-22). The Codex guide: `medium` to survey, `high` to trace one cause across systems, `xhigh` where causes interact; the lane stays at `high`, where GPT-6 was measured.
-- Fast tier: the catalog named one tier, `priority`, "2x speed" on GPT-6 Astra, "increased usage"; reasoning effort unchanged (read 2026-09-22). Pinned off by the tool; on only with `--fast` (`debate`).
+- Effort `high`, pinned per call in `lanes.toml` (2026-09-22). The 6.2 Codex guide: `medium` to survey, `high` to trace one cause across systems, `xhigh` where causes interact; the lane stays at `high`, where GPT-6 was measured.
+- Fast tier: the catalog named one tier, `priority`, "2x speed" on GPT-6 Astra, "increased usage"; reasoning effort unchanged (read 2026-09-22); codex 0.177.3 lists the same tier for 6.3 (2026-12-11). Pinned off by the tool; on only with `--fast` (`debate`).
 
 ## The guides say, so the brief carries
 
