@@ -7,8 +7,8 @@ Newest first. Each section opens with plain words for the user; the detail follo
 The Astra lane now runs GPT-6.3 Astra. Before, it ran GPT-6.2 Astra. Astra is the third reviewer of each gate's chain, after Neon and Sol. The Sol lane did not change, because there is no Sol 6.3.
 
 - `lanes.toml` names `gpt-6.3-astra`. The effort stays `high`.
-- The id needs codex-cli 0.177.3. Version 0.174.0 did not know the id, so the doctor's update is necessary first. One test prompt to the model at `high` got an answer, and the pre-flight is green.
-- On the same test prompt, GPT-6.3 Astra used about 8,000 tokens and GPT-6.2 Astra about 9,700. We did not measure the cost of a full review round on GPT-6.3 Astra.
+- Codex-cli 0.174.0 did not know the id, and 0.177.3 knows it. So the doctor's update is necessary first. One test prompt to the model at `high` got an answer, and the pre-flight is green.
+- On the same test prompt, GPT-6.3 Astra used about 8,000 tokens and GPT-6.2 Astra about 9,700. The 6.2 run read the shared instructions first. We did not measure the cost of a full review round on GPT-6.3 Astra.
 - The guide from OpenAI for GPT-6.3 Astra says to change only the model id and to keep the effort. It does not repeat the old warning about instructions in files such as `AGENTS.md`. The brief keeps its rules for that warning.
 - The fast tier did not change. The codex CLI still lists the `priority` tier for GPT-6.3 Astra.
 - The note on Astra names the new id and the guide. The measurements on GPT-6 stay in the note, marked as not measured on GPT-6.2 or GPT-6.3. The note on the codex CLI names version 0.177.3. The README badge names GPT-6.3 Astra.
