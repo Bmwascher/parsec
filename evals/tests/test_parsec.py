@@ -57,7 +57,7 @@ def env(tmp_path, monkeypatch):
     lanes.write_text(f'[astra]\nmodel = "gpt-6-astra"\neffort = "high"\ncommand = {cmd}\n'
                      f'[sol]\nmodel = "gpt-5.6-sol"\neffort = "high"\ncommand = {cmd}\n'
                      f'[kimi]\nmodel = "kimi-code/k3"\ncommand = {cmd}\nhome = "{(tmp_path / "kimi-home").as_posix()}"\n'
-                     f'[neon]\nmodel = "gemini-4-neon-high"\neffort = "high"\ncommand = {cmd}\n'
+                     f'[neon]\nmodel = "gemini-4-neon-high"\neffort = "high"\ncommand = {cmd}\nalternate = {{ model = "gemini-4-carbon-high", effort = "high" }}\n'
                      f'[muse]\nmodel = "muse-wonder-full-1.0"\neffort = "high"\ncommand = {cmd}\n', encoding="utf-8")
     (tmp_path / "kimi-home").mkdir()
     (tmp_path / "kimi-home" / "config.toml").write_text('[models."kimi-code/k3"]\ndefault_effort = "high"\n', encoding="utf-8")
@@ -1061,3 +1061,39 @@ def test_driver_detection(env):
     assert rnd(e, 1)[0] == prep()[0] == 64 and "no host marker is set" in prep()[1] and not (e.feat / "rounds" / "design-r1-astra").exists() and not (e.feat / "rounds" / "design-r1-opus").exists()
     assert first(pf("--driver", "codex", "--driver-model", "m-x")[1]).startswith("- **Driver:** Codex (--driver)") and rnd(e, 1, "astra", "design", "--driver", "claude")[0] == 0 and e.record("design", 1, "astra")["driver"] == "claude"   # B5: after the subcommand, like every other option
     e.mp.setenv("ANTIGRAVITY_AGENT", "1"); e.mp.setenv("CLAUDECODE", "1"); assert prep("--driver", "claude")[0] == 0 and "Driver" not in run(e, "doctor", "--driver", "codex")[1]   # --driver claude lets an inherited-marker Claude Code through (known limit, C3); the table prints no Driver line
+
+
+# row 19: the driver's model, and a CLI lane that would run it (any-driver B6 to B11; Q2c A, Q-A, Q-D2, Q-E, Q-F; host probes 2026-12-15)
+def test_driver_model_and_lane_swap(env):
+    import sqlite3
+    e = env
+    pf, first = lambda lane, *x: run(e, "doctor", "--lane", lane, "--kind", "design", "--feature", "09-22-x", *x), lambda out: next(l for l in out.splitlines() if l.startswith("- "))
+    bare = lambda *x: run(e, "round", "run", "--feature", "09-22-x", "--kind", "diff", "--round", "1", "--brief", str(e.brief), "--head", e.head, "--base", e.base, *x)
+    skip = "sol would run gpt-5.6-sol, the driver's own model, and lanes.toml names no alternate: skip this slot (skip ledger line, driver's model); an unnamed round run takes neon: its pre-flight is doctor --lane neon"
+    assert rnd(e, 1, "sol", "prereview", "--driver-model", "gpt-5.6-sol")[0] == 0 and "gpt-5.6-sol" in e.calls()[-1] and e.record("prereview", 1, "sol")["driver_model"] is None   # B1: under Claude Code no lane swaps and no model is read
+    assert (r := rnd(e, 1, "kimi", "design", "--driver", "codex", "--driver-model", "gpt-6-luna"))[1] and (k := e.record("design", 1, "kimi"))["effort"] == "lane home" and k["driver"] == "codex" and k["driver_model"] == "gpt-6-luna" and "--effort" not in e.calls()[-1]   # B11: Kimi's effort stays in its lane home
+    e.mp.setenv("CODEX_THREAD_ID", "th-1"); (e.home / ".codex" / "sessions" / "2026" / "rollout-2026-12-15T00-00-00-th-1.jsonl").write_text('{"model":"gpt-6-luna"}\n{"payload":{"model": "gpt-5.6-sol"}}\n', encoding="utf-8")
+    code, out = pf("sol"); assert code == 64 and skip in out and first(out).startswith("- **Driver:** Codex (CODEX_THREAD_ID; CLAUDECODE also set, read as inherited), model gpt-5.6-sol (Codex's rollout file "), out   # B6, B9: the last model the rollout names
+    assert (r := rnd(e, 1, "sol"))[0] == 64 and skip in r[1] and not (e.feat / "rounds" / "design-r1-sol").exists() and pf("astra")[0] == 0 and rnd(e, 1, "astra")[0] == 0 and (a := e.record("design", 1, "astra"))["model"] == "gpt-6-astra" and (a["driver"], a["driver_model"]) == ("codex", "gpt-5.6-sol")   # B9: the other OpenAI lane runs
+    code, out = rnd(e, 2, "astra", "design", "--driver-model", "gpt-6-luna"); differs = "--driver-model gpt-6-luna differs from gpt-5.6-sol, which Codex's rollout file "
+    assert code == 0 and f"warning: {differs}" in out and any(w.startswith(differs) for w in e.record("design", 2, "astra")["warnings"]) and differs in pf("astra", "--driver-model", "gpt-6-luna")[1] and e.record("design", 2, "astra")["driver_model"] == "gpt-6-luna", out   # B6: the given id decides; the warning shows a stale one
+    assert rnd(e, 1, "sol", "design", "--driver-model", "gpt-5.6-sol-high")[0] == 0 and "gpt-5.6-sol" in e.calls()[-1]   # B9: only Neon's ids lose a level suffix
+    code, out = bare("--fast"); assert code == 65 and (n := e.record("diff", 1, "neon"))["tier"] == "default" and "gemini-4-neon-high" in e.calls()[-1] and not any("service_tier" in a for a in e.calls()[-1]) and "warning: --fast applies to codex lanes only: neon runs on its own tier" in out, out   # B10: Q-A, Fall to Neon; no NONE-free fake agy reply here
+    with open(e.repo / ".claude" / "parsec.toml", "a", encoding="utf-8") as f: f.write('[reviewer]\ncodex_lane = "astra"\n')
+    assert bare("--driver-model", "gpt-6-astra")[0] == 65 and e.record("diff", 1, "neon")["driver_model"] == "gpt-6-astra" and "astra would run gpt-6-astra" in pf("astra", "--driver-model", "gpt-6-astra")[1] and "takes neon" in pf("astra", "--driver-model", "gpt-6-astra")[1] and "takes neon" not in pf("sol", "--driver-model", "gpt-5.6-sol")[1]   # the fallback is Neon whichever codex lane the config names; only the config's codex_lane names it
+    assert (r := rnd(e, 1, "neon", "prereview", "--fast"))[0] == 65 and e.record("prereview", 1, "neon")["tier"] == "default" and "warning: --fast applies to codex lanes only" in r[1]
+    unread, n = "the driver's model is not read (", len(e.calls())
+    code, out = pf("neon", "--driver", "agy"); assert code == 64 and unread in out and "pass --driver-model <id>; this is no skip" in out and first(out).endswith(", model not read"), out   # B7, Q-E A
+    assert rnd(e, 1, "neon", "design", "--driver", "agy")[0] == 64 and (r := bare("--driver", "agy"))[0] == 64 and unread in r[1] and "takes neon" not in r[1] and not (e.feat / "rounds" / "design-r1-neon").exists() and pf("opus", "--driver", "agy")[0] == 0 and len(e.calls()) == n + 3   # no fallback when unread; a seat goes on; the three calls are the Neon pre-flight's agy version, models and usage
+    e.mp.delenv("CODEX_THREAD_ID"); (db := e.tmp / "agyhome" / "conversations").mkdir(parents=True); e.mp.setenv("ANTIGRAVITY_AGENT", "1"); e.mp.setenv("ANTIGRAVITY_APP_DATA_DIR", str(e.tmp / "agyhome")); e.mp.setenv("ANTIGRAVITY_CONVERSATION_ID", "conv1")
+    row = lambda i, b: (c := sqlite3.connect(db / "conv1.db"), c.execute("CREATE TABLE IF NOT EXISTS gen_metadata (idx INTEGER, data BLOB, size INTEGER)"), c.execute("INSERT INTO gen_metadata VALUES (?, ?, ?)", (i, b, len(b))), c.commit(), c.close())
+    row(1, b"\x0a\x08orchestrator-x\x12"); assert unread in pf("neon")[1]   # a blob with no known id shape
+    row(2, b"\x0a\x14gemini-4-hydrogen-high2\x1a"); row(3, b"\x0a\x12gemini-4-neon-xhigh2\x1a")
+    e.mp.setenv("FAKE_STDOUT", "gemini-4-carbon-high\tGemini 4 Carbon (High)\n"); code, out = pf("neon")
+    assert code == 0 and ", model gemini-4-neon-xhigh (Antigravity's conversation database " in first(out) and "- **Model:** gemini-4-carbon-high, effort high" in out and ["models"] in e.calls(), out   # B8: the tag byte 2 never joins the id; Carbon checked in agy models
+    for k, v in (("FAKE_STDOUT", json.dumps({"conversation_id": "cv-1", "status": "SUCCESS", "response": "VERDICT: PASS\n"})), ("FAKE_AGY_LOG", "CLI settings initialized: permissions=&{Allow:[] Deny:[write_file(*) command(*) read_url(*) execute_url(*) mcp(*)] Ask:[]}\n")): e.mp.setenv(k, v)
+    code, out = rnd(e, 1, "neon"); assert code == 0 and (a := e.calls()[-1])[a.index("--model") + 1] == "gemini-4-carbon-high" and (c := e.record("design", 1, "neon"))["model"] == "gemini-4-carbon-high" and c["effort"] == "high" and c["driver_model"] == "gemini-4-neon-xhigh" and "warning: neon would run gemini-4-neon-high, the driver's own model: it runs gemini-4-carbon-high, the alternate lanes.toml names (Q2c A)" in out, out
+    fresh, n = "run this round with --fresh and the earlier rounds' briefs and replies passed by --file from their own folders (debate, Continuity)", len(e.calls())
+    assert (r := rnd(e, 2, "neon", "design", "--driver-model", "gemini-4-hydrogen-high"))[0] == 64 and f"neon ran gemini-4-carbon-high in its last design round and would run gemini-4-neon-high now: {fresh}" in r[1] and not (e.feat / "rounds" / "design-r2-neon").exists()   # B8: no resumed conversation changes model
+    assert rnd(e, 2, "neon", "design", "--driver-model", "gemini-4-hydrogen-high", "--fresh")[0] == 0 and e.record("design", 2, "neon")["model"] == "gemini-4-neon-high" and (r := rnd(e, 3, "neon"))[0] == 64 and fresh in r[1] and len(e.calls()) == n + 1   # and back: the driver moved onto Neon
+    row(4, b"\x0a\x14claude-sonnet-5-5-high2\x1a"); out = pf("neon")[1]; assert ", model claude-sonnet-5-5-high (" in first(out) and "- **Model:** gemini-4-neon-high, effort high" in out, out   # B11: a Claude driver changes no lane

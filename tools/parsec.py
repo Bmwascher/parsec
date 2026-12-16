@@ -7,7 +7,7 @@ No shell parses a prompt: every CLI starts from an argument list, the brief reac
 codex on standard input as bytes, and the tool finds lanes.toml and lanes/ from __file__.
 Every dated comment names the failure the line prevents; the design is step 4 of the
 rethink notes (2026-09-22)."""
-import argparse, contextlib, datetime as dt, hashlib, json, os, re, shutil, subprocess, sys, threading, time, tomllib, urllib.request, uuid
+import argparse, contextlib, datetime as dt, hashlib, json, os, re, shutil, sqlite3, subprocess, sys, threading, time, tomllib, urllib.request, uuid
 from pathlib import Path
 
 PLUGIN = Path(__file__).resolve().parent.parent
@@ -35,6 +35,7 @@ MUSE_FLAGS = ["exec", "--contributor-mode", "off",                  # 2026-10-12
               "--no-foreign-personal-context",                      # P3: without it, ~/.claude/CLAUDE.md reached the model
               "--sandbox-network", "restricted"]                    # D2, unmeasured with the shell off; never --trust-workspace: it loads the project's rules and skills (P1, P4)
 AGY_DENY = ["write_file(*)", "command(*)", "read_url(*)", "execute_url(*)", "mcp(*)"]   # 2026-11-20: agy's default mode wrote a file and ran git log (P2); writes and commands came back as tool errors and the review went on (P4, P8, C2); fetch and MCP refusal unprobed
+AGY_LEVEL = re.compile(r"-(low|medium|high|xhigh)$")   # agy's level suffixes (agy models, read 2026-12-15); Brandon, Q-F: "A Same model", so a Neon match ignores them
 AGY_ICONS = (b"\x00\x00\x01\x00", b"\x00\x00\x02\x00")   # 2026-12-05 P1: agy types a file that starts so (an uncompressed TGA too) as image/x-icon and sends it; Gemini answers 400 and the run ends with no review (4 AES runs)
 PROMPT = "Read the file .parsec/brief.md and follow it exactly."   # kimi, muse and neon; nothing a driver typed reaches an argument list
 CONTINUITY = ("\n- This is a resumed round: above the VERDICT line, one line starting `CONTINUITY:` naming the verdict word of your most recent "
@@ -144,6 +145,46 @@ def host(given):
     if len(left := [k for k in on if k != "claude"] or on) != 1:
         raise Exit(64, f"{'markers of two hosts are' if left else 'no host marker is'} set (checked {', '.join(m for _, m in HOSTS.values())}; set: {', '.join(HOSTS[k][1] for k in on) or 'none'}): pass --driver claude, codex or agy")
     return left[0], HOSTS[left[0]][0], HOSTS[left[0]][1] + ("; CLAUDECODE also set, read as inherited" if len(on) > 1 else "")
+
+
+def driver_model(key, given):
+    """(model or None, where read, warning or None): Codex's rollout file or Antigravity's conversation database (host probes, 2026-12-15); Claude Code
+    reads nothing, as no CLI lane runs a Claude model. --driver-model decides, and warns when the source names another id (B6)."""
+    if key == "claude":
+        return None, None, None
+    if key == "codex":
+        f = codex_session_file(os.environ.get("CODEX_THREAD_ID"))   # the turn's model, never config.toml's default, which /model leaves behind
+        where = f"Codex's rollout file {f}" if f else f"no rollout file for CODEX_THREAD_ID under {Path.home() / '.codex' / 'sessions'}"
+        read = (re.findall(r'"model":\s*"([^"]+)"', read_text(f)) or [None])[-1] if f else None
+    else:
+        db = Path(os.environ.get("ANTIGRAVITY_APP_DATA_DIR", "")) / "conversations" / f"{os.environ.get('ANTIGRAVITY_CONVERSATION_ID', '')}.db"
+        where = f"Antigravity's conversation database {db}, newest gen_metadata row"
+        try:                                     # missing, unreadable, empty or a relative path: no model, so B7 refuses rather than reads as no match
+            with contextlib.closing(sqlite3.connect(f"{db.as_uri()}?mode=ro", uri=True)) as c:
+                blob = bytes(c.execute("SELECT data FROM gen_metadata ORDER BY idx DESC LIMIT 1").fetchone()[0])
+        except (sqlite3.Error, TypeError, ValueError):
+            blob = b""
+        stem = re.escape(AGY_LEVEL.sub("", lane_row("neon")["model"]).encode())   # raw bytes: a protobuf tag byte after the id never joins it
+        m = re.search(stem + rb"-(?:xhigh|high|medium|low)", blob) or re.search(rb"(?:gemini|claude)-[a-z0-9.-]+?-(?:xhigh|high|medium|low)", blob)
+        read = m[0].decode() if m else None
+    if given:
+        return given, "--driver-model", f"--driver-model {given} differs from {read}, which {where} names: ask Brandon which model the session runs" if read and read != given else None
+    return read, where, None
+
+
+def lane_model(lane, row, key, model, where, fallback):
+    """(model, effort, warning or None) a CLI lane runs: its row's own, or its alternate when the row's is the driver's (Brandon, Q2c A); only Neon's ids lose agy's level."""
+    own = (row["model"], row.get("effort", "lane home"), None)
+    if key == "claude":
+        return own
+    if model is None:                            # Brandon, Q-E: "A Stop, take a flag"
+        raise Exit(64, f"the driver's model is not read ({where}): pass --driver-model <id>; this is no skip")
+    cut = (lambda m: AGY_LEVEL.sub("", m)) if lane == "neon" else (lambda m: m)
+    if cut(row["model"]) != cut(model):
+        return own
+    if alt := row.get("alternate"):
+        return alt["model"], alt["effort"], f"{lane} would run {row['model']}, the driver's own model: it runs {alt['model']}, the alternate lanes.toml names (Q2c A)"
+    raise Exit(64, f"{lane} would run {row['model']}, the driver's own model, and lanes.toml names no alternate: skip this slot (skip ledger line, driver's model)" + (f"; an unnamed round run takes {fallback}: its pre-flight is doctor --lane {fallback}" if fallback else ""))
 
 
 def child_env():
@@ -626,6 +667,15 @@ def prepare(args, launch):
     named, args.lane = args.lane, args.lane or cfg.get("reviewer", {}).get("codex_lane", "sol")   # the config's lane when none is named (2026-09-22 review)
     if args.lane not in (CLI_LANES if launch else tuple(AGENT_OF)) or (args.lane == "neon" and not named):   # Brandon, Q4-A (2026-11-20): Neon runs only with --lane neon, never as the config's default
         raise Exit(64, f"lane {args.lane} (from the config's codex_lane) " + ("runs only by name: pass --lane neon" if args.lane == "neon" else "is not a lane"))   # r3, r4: before anything is written, a panel folder included
+    dm, cli, swap = driver_model(drv[0], args.driver_model), args.lane in CLI_LANES, None
+    if cli:                                      # before anything is written
+        try:
+            *swap, swapped = lane_model(args.lane, row := lane_row(args.lane), drv[0], *dm[:2], "neon" if args.lane == cfg.get("reviewer", {}).get("codex_lane", "sol") else None)
+        except Exit:
+            if named or dm[0] is None:           # only the match refusal of an unnamed run falls back; an unread model never does
+                raise
+            args.lane = "neon"                   # Brandon, Q-A: "A Fall to Neon"; no codex driver runs Neon's model, and the Neon-by-name refusal is for the config's own lane
+            *swap, swapped = lane_model("neon", row := lane_row("neon"), drv[0], *dm[:2], None)
     fdir, frel = feature_dir(cfg, primary, args.feature, args.round if args.kind == "panel" else None)   # 0.1.9 last look F1: a diff round 1 made a panel folder
     if args.kind in ("prereview", "diff", "lastlook") and not args.base:
         raise Exit(64, f"--base is required for {args.kind}")
@@ -652,10 +702,9 @@ def prepare(args, launch):
     log = next((l.strip() for l in lines if re.match(r" {0,3}##\s+(?:\d+\.\s+)?(?:amendment|change ?log|change record|questions from)", l, re.I)), None)   # ## only, anchored at the heading text: a deeper level holds design sections, a later word may name record.json (H-Q4, Fable poll)
     if words > 150 or log:                       # field audit 4 (H9): summaries of 545 to 636 words went to Brandon; appended logs of about 2,290 lines rode in every package
         raise Exit(64, "spec.md: " + (f"its decision summary has {words} words, at most 150" if words > 150 else f"{log} is an appended change log: the history lives in the ledger's amendment lines") + " (templates/spec.md)")
-    cli = args.lane in CLI_LANES
     if cli:
-        program(row := lane_row(args.lane))      # before anything is written (2026-09-23 last look: a new panel's folder was)
-    warnings = []
+        program(row)                             # before anything is written (2026-09-23 last look: a new panel's folder was)
+    warnings = [w for w in (dm[2], cli and swapped) if w] + ([f"--fast applies to codex lanes only: {args.lane} runs on its own tier"] if args.fast and args.lane not in ("astra", "sol") else [])
     sent = assemble(args.brief, args.kind, args.lane, getattr(args, "resume", None), warnings)   # before any write: a refused brief leaves nothing behind
     if args.round > (cap := 2 if args.kind in ("design", "diff") else 5):   # review-chain (Brandon, 2026-12-03: "cap all reviews at 2 rounds"): a warning, never a refusal; a pre-review, a panel and a last look keep 5
         warnings.append(f"{args.lane}'s {args.kind} round {args.round}: past the cap of {cap} rounds of one lane and kind, so it runs only on Brandon's word" + ", as the last look's confirming round or after a gate restart" * (cap == 2) + " (debate; old item 24)")
@@ -668,6 +717,8 @@ def prepare(args, launch):
         raise Exit(64, f"round {args.round}: {args.lane}'s next {args.kind} round is {nxt}; each lane counts its own rounds of a kind from 1, and a round with no verdict reruns under its number")   # 2026-09-22 KitnEssentials: a first diff round ran as r3 after design r1 and prereview r2
     resume, last = getattr(args, "resume", None), mine[-1].get("session") if mine else None   # round run has no --resume
     last = None if last in (None, "", "unknown") else last
+    if cli and not args.fresh and last and (old := mine[-1].get("model")) != swap[0] and (alt := (row.get("alternate") or {}).get("model")) in (old, swap[0]):   # a resumed agy conversation that changes model between Neon and Carbon is unprobed (models/agy-cli.md)
+        raise Exit(64, f"{args.lane} ran {old} in its last {args.kind} round and would run {swap[0]} now: run this round with --fresh and the earlier rounds' briefs and replies passed by --file from their own folders (debate, Continuity)")
     if resume and (args.fresh or not mine or last not in (None, resume)):   # before any write (2026-09-23, Q2): the id is checked against the record
         raise Exit(64, f"--resume {resume}: needs an earlier {args.kind} round of {args.lane}, no --fresh, and the agent its newest record names ({last})")
     if folder.exists():
@@ -696,7 +747,7 @@ def prepare(args, launch):
     args.file = [str(f) for f in files] + sorted({str(p) for p in loose.values()})   # 2026-10-04 Afterparty ap-13: 27 rounds warned of a named feature-folder file and went without it; each --file by the path checked above (R11)
     warnings += [f"packed {n} from the feature folder as evidence (the brief named it)" for n in loose]
     if cli:
-        model, effort, agent = row["model"], row.get("effort", "lane home"), None
+        (model, effort), agent = swap, None
         subject, w, read = write_package(tree, args, primary, fdir, args.kind, ctx)   # one config read for context.md and the Neon read rules (Sol F3, Astra F3)
         if args.kind == "design":
             shutil.copyfile(tree / ".parsec" / "spec.md", folder / "spec.md")   # the bytes sent and hashed (R6)
@@ -711,9 +762,9 @@ def prepare(args, launch):
     if args.kind in ("prereview", "diff", "lastlook") and not any(re.search(r"(?<![a-z])(?:gate|check|test)(?!s[a-z]|[a-rt-z])|\.log$", Path(f).name, re.I) for f in given):   # 2026-09-28 audit: gate logs in 4 of 16 phases; field audit 4: other files kept it silent; pre-review F5, Sol F1: never inside a word
         warnings.append("no --file named like a gate log (gate, check, test or .log in its name): pass the gate log, or the reviewer marks every test claim unverified")
     pending = {"kind": args.kind, "round": args.round, "lane": args.lane, "head": args.head, "base": args.base,
-               "start": stamp(), "brief_sha256": sha256(args.brief), "tier": "fast" if args.fast else "default",
+               "start": stamp(), "brief_sha256": sha256(args.brief), "tier": "fast" if args.fast and args.lane in ("astra", "sol") else "default",
                "model": model, "effort": effort, "agent": agent, "resumed": bool(session), "session": session or (str(uuid.uuid4()) if args.lane == "muse" else None),   # D3: muse takes the tool's own id from round 1
-               "subject": subject, "worktree": str(tree), "feature": frel, "driver": drv[0], "warnings": warnings}
+               "subject": subject, "worktree": str(tree), "feature": frel, "driver": drv[0], "driver_model": dm[0], "warnings": warnings}
     write_json(folder / "pending.json", pending)
     for wl in warnings:                          # field audit 4: round run printed them only after the lane had finished
         print(f"warning: {wl}", flush=True)
@@ -731,7 +782,7 @@ def prepare(args, launch):
 
 
 def run_round(args, primary, fdir, folder, pending, tree, read):
-    row = lane_row(args.lane)
+    row = dict(lane_row(args.lane), model=pending["model"], effort=pending["effort"])   # lane_model's choice, the alternate included; kimi_argv passes no effort
     reply, transcript = folder / "reply.md", folder / "transcript.log"
     session = pending["session"]
     if args.lane == "kimi":
@@ -1018,7 +1069,14 @@ def preflight(args):
         drv = host(args.driver)
     except Exit as e:                            # any-driver B4: the one cause; the host-gated checks below are skipped
         drv = None; fail.append(str(e))
+    dm, swapped = driver_model(drv[0], args.driver_model) if drv else (None, None, None), None
     row = lane_row(args.lane) if args.lane in lanes() else None
+    if row and drv:
+        try:
+            m, ef, swapped = lane_model(args.lane, row, drv[0], *dm[:2], "neon" if args.lane == cfg.get("reviewer", {}).get("codex_lane", "sol") else None)
+            row = dict(row, model=m, effort=ef)  # the Model line and the agy models check name what the round will run
+        except Exit as e:
+            fail.append(str(e))
     cmd = list(row["command"]) if row else []
     if args.lane in ("astra", "sol"):
         code, ver = probe(cmd + ["--version"], env=child_env())
@@ -1060,7 +1118,7 @@ def preflight(args):
             fail.append("the docs root is in the primary checkout and this session runs in a worktree, where the desktop app's file tools may not write: move docs_root outside the repo (setup)")
     else:
         raise Exit(64, f"lane {args.lane} is not a lane or a seat")   # 2026-09-22 review: a typo raised KeyError
-    lines.insert(0, f"- **Driver:** {f'{drv[1]} ({drv[2]})' if drv else 'unknown'}")   # the first bullet, under the heading and any FAILED line
+    lines[0:0] = [f"- **Driver:** {f'{drv[1]} ({drv[2]})' if drv else 'unknown'}" + ("" if not drv or drv[0] == "claude" else f", model {dm[0]} ({dm[1]})" if dm[0] else ", model not read")] + [f"- **Warning:** {w}" for w in (dm[2], swapped) if w]   # the first bullet, under the heading and any FAILED line
     fdir = None
     if args.feature:
         try:
