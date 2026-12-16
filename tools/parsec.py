@@ -678,15 +678,16 @@ def prepare(args, launch):
     primary = primary_of(args.repo)
     cfg = load_config(primary)
     drv = host(args.driver)                      # any-driver B4: before anything is written
-    named, args.lane = args.lane, args.lane or cfg.get("reviewer", {}).get("codex_lane", "sol")   # the config's lane when none is named (2026-09-22 review)
-    if not named and args.lane not in CLI_LANES[:-1]:   # Brandon, Q4-A (2026-11-20): Neon runs only with --lane neon, never as the config's default
+    codex_lane = cfg.get("reviewer", {}).get("codex_lane", "sol")
+    named, args.lane = args.lane, args.lane or codex_lane   # the config's lane when none is named (2026-09-22 review)
+    if not named and (args.lane not in CLI_LANES or args.lane == "neon"):   # Brandon, Q4-A (2026-11-20): Neon runs only with --lane neon, never as the config's default
         raise Exit(64, f"lane {args.lane} (from the config's codex_lane) " + ("runs only by name: pass --lane neon" if args.lane == "neon" else "is not a lane"))   # r3, r4: before anything is written, a panel folder included
     if args.lane in AGENT_OF and launch == (drv[0] == "claude"):   # Q4 A: inside Claude Code the seats stay subagents; outside it the tool runs them on claude -p
         raise Exit(64, "under Claude Code the opus and fable seats are subagents: round prepare, then dispatch the agent" if launch else f"under {drv[1]} the opus and fable seats run as lanes: round run --lane {args.lane}")
     dm, cli, swap = driver_model(drv[0], args.driver_model), args.lane in CLI_LANES, None
     if cli:                                      # before anything is written
         try:
-            *swap, swapped = lane_model(args.lane, row := lane_row(args.lane), drv[0], *dm[:2], "neon" if args.lane == cfg.get("reviewer", {}).get("codex_lane", "sol") else None)
+            *swap, swapped = lane_model(args.lane, row := lane_row(args.lane), drv[0], *dm[:2], "neon" if args.lane == codex_lane else None)
         except Exit:
             if named or dm[0] is None:           # only the match refusal of an unnamed run falls back; an unread model never does
                 raise
@@ -844,7 +845,7 @@ def collect(repo, feature, kind, n, lane, degraded=None, close_minor=None, run=N
         print(f"{pretty_name(lane, kind, n)}: record updated" + "".join(f"\nwarning: {w}" for w in warnings))
         return 0
     if not pend_path.is_file():                  # 2026-09-23: a collect after round run read as an error
-        raise Exit(64, f"{folder.name} is already collected" + (" (round run collects its own round)" if lane in CLI_LANES else "") if rec_path.is_file() else f"nothing pending in {folder}")   # 0.1.9 last look F2
+        raise Exit(64, f"{folder.name} is already collected" + (" (round run collects its own round)" if lane in CLI_LANES or read_json(rec_path).get("driver", "claude") != "claude" else "") if rec_path.is_file() else f"nothing pending in {folder}")   # 0.1.9 last look F2
     pend = read_json(pend_path)
     if agent_id and pend.get("session") not in (None, agent_id):   # a resumed round's agent is the one prepare named (2026-09-23, Q2)
         raise Exit(64, f"--agent-id {agent_id}: this round was prepared to resume {pend['session']}")
@@ -1238,7 +1239,7 @@ def parser():
     p.add_argument("--repo", default=os.getcwd(), help="a checkout; the primary is found from it")
     sub = p.add_subparsers(dest="cmd", required=True)
     rnd = sub.add_parser("round", help="run, prepare, collect or close a review round").add_subparsers(dest="sub", required=True)
-    for name, hint in (("run", "one round on a CLI lane (astra, sol, kimi, muse, neon)"), ("prepare", "the package for an in-session lane (opus, fable)")):
+    for name, hint in (("run", "one round on a CLI lane (astra, sol, kimi, muse, neon), or on a seat (opus, fable) outside Claude Code"), ("prepare", "the package for an in-session lane (opus, fable)")):
         q = rnd.add_parser(name, help=hint)
         q.add_argument("--feature", required=True, help="feature folder under the docs root")
         q.add_argument("--kind", required=True, choices=KINDS)
