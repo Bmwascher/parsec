@@ -44,8 +44,8 @@ def test_frozen_checkers_do_not_grow():
     assert sum(lines(REPO / c) for c in CHECKERS) <= 522
 
 
-def test_prose_within_15973_words_and_each_skill_within_2552():
+def test_prose_within_16875_words_and_each_skill_within_2552():
     counts = {p: words(REPO / p) for p in PROSE}
     for s in SKILLS:
         assert counts[f"skills/{s}/SKILL.md"] <= 2552, (s, counts[f"skills/{s}/SKILL.md"])   # any-driver, 2026-12-15: the debate skill's rules for a Codex or Antigravity driver, no cut found, on Brandon's standing word below (was 1,850); chain-minors, 2026-12-03: the ending for an ESCALATE with no blocking finding, after one cut (was 1,846); review-chain, 2026-12-03: the chain rules, after two cuts (was 1,600); Brandon, 2026-11-20: "We can increase any word limits if needed and worth"
-    assert sum(counts.values()) <= 15973, sum(counts.values())   # any-driver, 2026-12-15: the debate skill's driver rules and models/carbon.md, on Brandon's standing word for word limits (was 15,000); Brandon, 2026-11-20: "B, raise to 15,000" (was 12,000)
+    assert sum(counts.values()) <= 16875, sum(counts.values())   # any-driver part two, 2026-12-16: the five skills' sections for a Codex or Antigravity driver and driver rule 8, on Brandon's standing word for word limits, provisional until the cutting pass (was 15,973); any-driver, 2026-12-15: the debate skill's driver rules and models/carbon.md, on Brandon's standing word for word limits (was 15,000); Brandon, 2026-11-20: "B, raise to 15,000" (was 12,000)

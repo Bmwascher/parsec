@@ -5,7 +5,7 @@ description: Use when a designed feature has a go on record and is to be built, 
 
 # build
 
-Rules that cut across the flow are in `${CLAUDE_PLUGIN_ROOT}/templates/driver-rules.md`; read it first. The tool is `${CLAUDE_PLUGIN_ROOT}/tools/parsec.py`, run with `python`; its `--help` carries the argument detail.
+Rules that cut across the flow are in `${CLAUDE_PLUGIN_ROOT}/templates/driver-rules.md` (outside Claude Code: the plugin folder that holds this file's `skills/` or `commands/` folder, never found by a search); read it first. The tool is `${CLAUDE_PLUGIN_ROOT}/tools/parsec.py`, run with `python`; its `--help` carries the argument detail.
 
 ## Start
 
@@ -43,6 +43,10 @@ Then the diff gate (`debate`, `--kind diff`), then the finish. The gate runs fir
 The finish is STOP AND REPORT unless Brandon, a handoff or the project's finishing rule says merge or pull request. The report takes the shape and destination the handoff or project gives, and lists every open Minor finding, every refutation the driver made and every round it closed on Minor findings, each with its reply path, then every "Open, not ruled" item, every site left open for Brandon, every known limit with its line, each spec amendment made during the build and the gate with its reason, and every delegated decision, for him to confirm or reverse, so nothing decided on Brandon's behalf is silently dropped, and carries `summaries.md` whole and, unless he approved the spec himself, the decision summary, which a delegator's relay keeps (2026-09-28). A degraded gate blocks a clean report. Only the commit the final PASS names is merged.
 
 A rebased head counts as the commit the final PASS names only when `git patch-id --stable` gives the same id for the passed range and the rebased one, and the project's checks are green on it; otherwise the last look runs again on it. A worktree the session made by hand for a review or a check, not the checkout `build` made (Start), is removed by `remove-worktree`, run from outside it, when its step ends.
+
+## Outside Claude Code
+
+Under Codex or Antigravity, driver rule 8 first; the gate runs as `debate`, "Outside Claude Code", says.
 
 ## Ledger lines this skill writes
 
