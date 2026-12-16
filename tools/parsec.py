@@ -602,7 +602,7 @@ def muse_argv(row, session):
 
 def seat_argv(model, effort, session, resumed, read):   # C7: --effort; C8: an --add-dir per folder context.md names, as the file tools reach no other
     return [program({"command": CLAUDE}), *CLAUDE[1:], *SEAT_FLAGS, "--model", model, "--effort", effort, "--resume" if resumed else "--session-id", session,
-            *[a for d in sorted({str(p if p.is_dir() else p.parent) for p in read if p.exists()}) for a in ("--add-dir", d)]]   # Sol diff r1 F2: a mistyped --reference child grants nothing, never its parent
+            *[a for d in sorted({str(p.parent if p.is_file() else p) for p in read if p.exists()}) for a in ("--add-dir", d)]]   # Sol diff r1 F2, r2 F2: only a file grants its parent; a missing path, or one moved during these checks, grants nothing wider
 
 
 def icon_files(roots):   # each root a file or a folder; 2026-12-05 P3, P5: the Neon lane denies each such file by its exact path, as agy matched no glob (P2)
