@@ -139,8 +139,8 @@ These are the reviewers from other companies. They run the design debate before 
 | Rank | Lane | Model | When it runs |
 |---|---|---|---|
 | **Chain, first** | `neon` | ![Gemini 4 Neon](https://img.shields.io/badge/Gemini_4_Neon-via_agy-4285f4?style=flat-square) | Every gate, first in the chain; a review you ask for or a panel, when you say "Gemini" or "Google". When an Antigravity driver runs Neon itself, this slot runs Gemini 4 Carbon High, its alternate |
-| **Chain, second** | `sol` | ![GPT-6.2 Sol](https://img.shields.io/badge/GPT--6.2_Sol-via_codex-10a37f?style=flat-square) | Every gate, after Neon (last when the project's config names Astra); a review you ask for, unless you name another lane, or name none and the config's `codex_lane` names Astra |
-| **Chain, third** | `astra` | ![GPT-6.3 Astra](https://img.shields.io/badge/GPT--6.3_Astra-via_codex-10a37f?style=flat-square) | Every gate, last in the chain (after Neon and before Sol when the project's config names it); a review you ask for or a panel, when you say "use Astra"; a review you ask for with no lane named, when the config's `codex_lane` names it |
+| **Chain, second** | `sol` | ![GPT-6.2 Sol](https://img.shields.io/badge/GPT--6.2_Sol-via_codex-10a37f?style=flat-square) | Every gate, after Neon (last when the project's config names Astra); a review you ask for, unless you name another lane, or name none and the config's `codex_lane` names Astra (when a Codex driver runs Sol itself, Sol's slot is skipped and an unnamed review runs on Neon) |
+| **Chain, third** | `astra` | ![GPT-6.3 Astra](https://img.shields.io/badge/GPT--6.3_Astra-via_codex-10a37f?style=flat-square) | Every gate, last in the chain (after Neon and before Sol when the project's config names it); a review you ask for or a panel, when you say "use Astra"; a review you ask for with no lane named, when the config's `codex_lane` names it (when a Codex driver runs Astra itself, Astra's slot is skipped and an unnamed review runs on Neon) |
 | **Backup** | `muse` | ![Muse Wonder Full](https://img.shields.io/badge/Muse_Wonder_Full-via_muse-0866ff?style=flat-square) | Only when codex is unavailable and you approve, or the config approves it in advance |
 | **By name** | `kimi` | ![Kimi K3.1 Pro](https://img.shields.io/badge/Kimi_K3.1_Pro-via_kimi-5f3dc4?style=flat-square) | When you name it; in a gate, one more slot after the last chain lane |
 
@@ -247,7 +247,7 @@ docs_root = "C:/Users/Brandon/Documents/KitnDev/_parsec/KitnUI"  # where feature
 worktrees = "C:/Users/Brandon/Documents/KitnDev/_worktrees"      # where worktrees go
 
 [reviewer]                       # optional; these are the defaults
-codex_lane          = "sol"      # or "astra"; round run's lane when --lane is omitted, and the gates' first codex lane
+codex_lane          = "sol"      # or "astra"; round run's lane when --lane is omitted (Neon when the driver runs this lane's model), and the gates' first codex lane
 backup_substitution = "ask"      # or "approved": Muse when codex is unavailable
 
 [[context]]                      # the reviewer's rubric, read first
@@ -360,7 +360,7 @@ A rare case is not always worth code. A finding that asks for handling of a case
 - **A design or diff debate ends** on a PASS, on a FIX with only Minor findings left, on your answer to an ESCALATE with no Critical or Important finding, or after 2 rounds with a verdict; the second round runs only when the first had a Critical or Important finding. In a gate, its findings are answered, and the next lane in the chain, or after the last lane the Fable look, reviews the result; a review you ask for ends there, and its summary says when the cap is reached. The Opus pre-review ends on a round with no new Critical or Important finding and no contested point left open.
 - **Two rounds is the cap** for each lane in a design or diff debate. A lane runs past it only on your word, for the last look's confirming round, or after a restarted gate, whose lanes get their 2 rounds again; a blocking finding from a round on your word or the confirming round is answered and then goes to you. The pre-review and a panel pause and ask you after five rounds of one lane. A spent budget never counts as a pass.
 - **A point contested twice** with evidence on both sides, in one lane or across lanes, goes to you at once.
-- **Reviewers keep their memory.** A CLI lane (Sol, Astra, Muse, Kimi or Neon) is resumed each round and must answer a continuity question. If it can't, the next round starts fresh with its earlier replies attached as evidence. An Opus or Fable agent is resumed by its id: `round collect --agent-id` records the id, and `round prepare --resume` checks it.
+- **Reviewers keep their memory.** A CLI lane (Sol, Astra, Muse, Kimi or Neon) is resumed each round and must answer a continuity question. If it can't, the next round starts fresh with its earlier replies attached as evidence. An Opus or Fable agent is resumed by its id: `round collect --agent-id` records the id, and `round prepare --resume` checks it. Outside Claude Code the tool resumes an Opus or Fable `claude -p` session itself, as for a CLI lane.
 
 ### The diff gate
 
@@ -512,7 +512,7 @@ The plugin stays lean because its size limits fail the build. An addition that w
 |---|---|
 | `tools/parsec.py` | 1,331 lines |
 | `tools/hooks.py` | 116 lines |
-| All tests | 1,789 lines |
+| All tests | 1,792 lines |
 | The frozen checkers | 522 lines |
 | All skill, template, agent and model prose | 15,973 words |
 | Any one skill | 2,552 words |

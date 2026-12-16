@@ -36,7 +36,8 @@ MUSE_FLAGS = ["exec", "--contributor-mode", "off",                  # 2026-10-12
               "--no-foreign-personal-context",                      # P3: without it, ~/.claude/CLAUDE.md reached the model
               "--sandbox-network", "restricted"]                    # D2, unmeasured with the shell off; never --trust-workspace: it loads the project's rules and skills (P1, P4)
 AGY_DENY = ["write_file(*)", "command(*)", "read_url(*)", "execute_url(*)", "mcp(*)"]   # 2026-11-20: agy's default mode wrote a file and ran git log (P2); writes and commands came back as tool errors and the review went on (P4, P8, C2); fetch and MCP refusal unprobed
-AGY_LEVEL = re.compile(r"-(low|medium|high|xhigh)$")   # agy's level suffixes (agy models, read 2026-12-15); Brandon, Q-F: "A Same model", so a Neon match ignores them
+AGY_LEVELS = "xhigh|high|medium|low"           # agy's level suffixes, longest first (agy models, read 2026-12-15); Brandon, Q-F: "A Same model", so a Neon match ignores them
+AGY_LEVEL = re.compile(f"-({AGY_LEVELS})$")
 AGY_ICONS = (b"\x00\x00\x01\x00", b"\x00\x00\x02\x00")   # 2026-12-05 P1: agy types a file that starts so (an uncompressed TGA too) as image/x-icon and sends it; Gemini answers 400 and the run ends with no review (4 AES runs)
 SEAT_FLAGS = ["-p", "--output-format", "text",   # C4 (2026-12-15, evidence/seat-probe): the brief on standard input, the final message alone, nothing on either stream before the end
               "--safe-mode",                     # C6: no CLAUDE.md, installed plugins (parsec's hooks) or MCP servers, on Brandon's login
@@ -172,7 +173,7 @@ def driver_model(key, given):
         except (sqlite3.Error, TypeError, ValueError):
             blob = b""
         stem = re.escape(AGY_LEVEL.sub("", lane_row("neon")["model"]).encode())   # raw bytes: a protobuf tag byte after the id never joins it
-        m = re.search(stem + rb"-(?:xhigh|high|medium|low)", blob) or re.search(rb"(?:gemini|claude)-[a-z0-9.-]+?-(?:xhigh|high|medium|low)", blob)
+        m = re.search(stem + rb"-(?:" + AGY_LEVELS.encode() + rb")", blob) or re.search(rb"(?:gemini|claude)-[a-z0-9.-]+?-(?:" + AGY_LEVELS.encode() + rb")", blob)
         read = m[0].decode() if m else None
     if given:
         return given, "--driver-model", f"--driver-model {given} differs from {read}, which {where} names: ask Brandon which model the session runs" if read and read != given else None
@@ -744,7 +745,7 @@ def prepare(args, launch):
         session = last
         if not session:
             warnings.append("newest record of this lane has no session id: fresh round")
-    sent = assemble(args.brief, args.kind, args.lane, session if launch and args.lane in AGENT_OF and args.kind in ("lastlook", "design") else resume, warnings)   # before any write: a refused brief leaves nothing behind; a seat's resumed look is the confirming question, with no insert, as a prepared one (templates/brief.md)
+    sent = assemble(args.brief, args.kind, args.lane, session if launch and args.lane in AGENT_OF and args.kind in ("lastlook", "design") and any(r.get("verdict") in VERDICTS for r in mine) else resume, warnings)   # before any write: a refused brief leaves nothing behind; a seat's resumed look after a verdict is the confirming question, with no insert, as a prepared one (templates/brief.md); a retry after NONE is still the first look (Astra diff r1 F1)
     if args.round > (cap := 2 if args.kind in ("design", "diff") else 5):   # review-chain (Brandon, 2026-12-03: "cap all reviews at 2 rounds"): a warning, never a refusal; a pre-review, a panel and a last look keep 5
         warnings.append(f"{args.lane}'s {args.kind} round {args.round}: past the cap of {cap} rounds of one lane and kind, so it runs only on Brandon's word" + ", as the last look's confirming round or after a gate restart" * (cap == 2) + " (debate; old item 24)")
     if folder.exists():
