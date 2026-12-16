@@ -869,9 +869,12 @@ def author(args):
     mine = [r for r in records(fdir) if r.get("kind") == "author"]
     n, last = 1 + max((r["round"] for r in mine), default=0), None if args.fresh or not mine else mine[-1].get("session")
     session, resumed, folder = last or str(uuid.uuid4()), bool(last), fdir / "rounds" / f"author-r{n}"
-    if folder.exists():                          # B9: a run the host or Brandon ended left no record.json
-        dead_rename(folder)
-    folder.mkdir(parents=True)
+    try:                                         # Q-G2 A (Sol diff F2): a held run folder cannot be renamed on Windows, so a second author run of this feature stops here
+        if folder.exists(): dead_rename(folder)  # B9: a run the host or Brandon ended left no record.json
+        folder.mkdir(parents=True)
+    except (PermissionError, FileExistsError) as e:
+        raise Exit(64, f"author r{n} is still running in {folder} (another author command of this feature): wait for it to end") from e
+    hold = open(folder / ".running", "wb")       # held until the record is written
     sent = Path(args.prompt).read_bytes()
     if not resumed:                              # the body names templates/spec.md "in this plugin's folder"
         sent = f"{read_text(PLUGIN / 'agents' / 'author.md').split('---', 2)[2].strip(chr(10))}\n\nThis plugin's folder: {PLUGIN}\n\n".encode() + sent
@@ -882,8 +885,7 @@ def author(args):
     skip = {f"rounds/author-r{n}/reply.md", f"rounds/author-r{n}/transcript.log"}   # the tool writes these two during the run (Goal, known limit)
     snap = lambda: {r: (s.st_size, s.st_mtime_ns) for p in fdir.rglob("*") if p.is_file() and (r := p.relative_to(fdir).as_posix()) not in skip for s in [p.stat()]}
     entries, files, start = checkout_entries(top, frel), snap(), (f.stat().st_size if resumed and (f := claude_session_file(session)) else 0)
-    model, effort, agent = agent_seat("author")
-    reply, transcript, t0 = folder / "reply.md", folder / "transcript.log", stamp()
+    (model, effort, agent), reply, transcript, t0 = agent_seat("author"), folder / "reply.md", folder / "transcript.log", stamp()
     code, secs = run_child([prog, *CLAUDE[1:], *AUTHOR_FLAGS, "--model", model, "--effort", effort, "--resume" if resumed else "--session-id", session, *add_dirs(read)],
                            fdir, child_env(), folder / "prompt.md", reply, transcript, lambda: [transcript, reply, claude_session_file(session)])
     after = snap()
@@ -906,12 +908,10 @@ def author(args):
     warnings = [f"the {CAP_SECONDS // 60}-minute cap ended the run: the next author run resumes it and asks it to finish (brainstorm)"] * (code is None) + warnings
     warnings += ["the author's session file was not read (missing, unreadable, or no assistant record or spec.md call of this run), so every change counts as the author's"] * (named is None and bool(changes))
     warnings += [f"the author wrote outside spec.md: {'; '.join(wrote)}: stop and ask Brandon, and never discard them"] * bool(wrote)
-    for w in warnings:
-        print(f"warning: {w}")
-    if others:
-        print(f"note: changed during the author's run by no Write or Edit call of the author (another phase, the driver or Brandon): {'; '.join(others)}")
-    if code != 0:
-        print("transcript tail:\n" + "\n".join(read_text(transcript).splitlines()[-5:]))
+    print("".join(f"warning: {w}\n" for w in warnings), end="")
+    if others: print(f"note: changed during the author's run by no Write or Edit call of the author (another phase, the driver or Brandon): {'; '.join(others)}")
+    if code != 0: print("transcript tail:\n" + "\n".join(read_text(transcript).splitlines()[-5:]))
+    hold.close()
     return 66 if wrote else 67 if code is None else code
 
 
@@ -1209,15 +1209,16 @@ def codex_trust(cmd, write):
         if not (rec := host_install("codex")):
             raise Exit(1, "no parsec record in Codex")
         root = os.path.normcase(os.path.realpath(rec[2])) + os.sep
-        return list({h["key"]: h for d in res.get("data") or [] for h in d.get("hooks") or [] if h.get("pluginId") == "parsec@parsec" and str(h.get("key")).startswith("parsec@parsec:hooks/hooks.json:")
-                     and os.path.normcase(os.path.realpath(str(h.get("sourcePath")))).startswith(root)}.values())
+        if not (found := list({h["key"]: h for d in res.get("data") or [] for h in d.get("hooks") or [] if h.get("pluginId") == "parsec@parsec" and str(h.get("key")).startswith("parsec@parsec:hooks/hooks.json:")
+                               and os.path.normcase(os.path.realpath(str(h.get("sourcePath")))).startswith(root)}.values())):
+            raise Exit(1, "no parsec entry")     # the read after the write too (Sol diff r2 F10)
+        return found
     try:
         p = subprocess.Popen([shutil.which(cmd[0]), *cmd[1:], "app-server", "--stdio"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=child_env(), creationflags=NO_WINDOW)
         threading.Thread(target=lambda: [lines.put(l) for l in iter(lambda: p.stdout.readline((1 << 20) + 1), b"") if len(l) <= 1 << 20], daemon=True).start()   # a line over 1 MiB is no answer, as codex_quota reads
         ask(1, "initialize", {"clientInfo": {"name": "parsec-doctor", "version": "0"}, "capabilities": {"experimentalApi": True}})
         p.stdin.write(b'{"method": "initialized"}\n'); p.stdin.flush()
-        if not (hooks := mine(ask(2, "hooks/list", {"cwds": [os.getcwd()]}))):
-            return None, "no parsec entry"
+        hooks = mine(ask(2, "hooks/list", {"cwds": [os.getcwd()]}))
         if write and (todo := [h for h in hooks if h.get("trustStatus") != "trusted"]):   # the two halves of currentHash, as Codex's hooks screen writes them (C1)
             ask(3, "config/batchWrite", {"edits": [{"keyPath": f"hooks.state.{json.dumps(h['key'])}.{k}", "mergeStrategy": "upsert", "value": v} for h in todo for k, v in zip(("trusted_hash", "trusted_content_hash"), h["currentHash"].split("/", 1))]})
             hooks = mine(ask(4, "hooks/list", {"cwds": [os.getcwd()]}))
