@@ -69,8 +69,10 @@ def env(tmp_path, monkeypatch):
     monkeypatch.setenv("FAKE_LOG", str(log))
     monkeypatch.setenv("FAKE_STDOUT", "OpenAI Codex v9.9.9\n--------\nsession id: 01a0c9a2-0000-4000-8000-000000000001\n--------\n")
     monkeypatch.setenv("FAKE_REPLY", "Summary.\n\nVERDICT: FIX\n")
-    for k in ("FAKE_EXIT", "FAKE_VERSION_EXIT", "FAKE_USAGE", "FAKE_USAGE_EXIT", "FAKE_SLEEP", "FAKE_WRITE", "FAKE_STDERR", "FAKE_STDIN_COPY", "FAKE_ENV_DUMP", "FAKE_CHILD_PID_FILE", "CLAUDE_CODE_ENTRYPOINT"):   # FAKE_VERSION_EXIT: none from the runner's environment (Sol R5 F3, Astra F35)
+    for k in ("FAKE_EXIT", "FAKE_VERSION_EXIT", "FAKE_USAGE", "FAKE_USAGE_EXIT", "FAKE_SLEEP", "FAKE_WRITE", "FAKE_STDERR", "FAKE_STDIN_COPY", "FAKE_ENV_DUMP", "FAKE_CHILD_PID_FILE", "CLAUDE_CODE_ENTRYPOINT",   # FAKE_VERSION_EXIT: none from the runner's environment (Sol R5 F3, Astra F35)
+              "CODEX_THREAD_ID", "ANTIGRAVITY_AGENT", "ANTIGRAVITY_APP_DATA_DIR", "ANTIGRAVITY_CONVERSATION_ID", "CODEX_COMPANION_SESSION_ID", "CODEX_COMPANION_TRANSCRIPT_PATH"):   # any-driver: the host markers and model sources, as the runner's own host set them
         monkeypatch.delenv(k, raising=False)
+    monkeypatch.setenv("CLAUDECODE", "1")   # any-driver: every test runs as a Claude Code driver unless it says otherwise
 
     e = type("E", (), {})()
     e.tmp, e.repo, e.feat, e.brief, e.head, e.base, e.wt, e.home, e.log, e.mp = tmp_path, repo, feat, brief, head, base, wt, home, log, monkeypatch
@@ -620,6 +622,7 @@ def test_doctor_stale_install(env):
     assert code == 0 and [c for c in e.calls() if c[:1] == ["update"]] == [["update"], ["update"], ["update", "agy"], ["update", "muse"]]   # 2026-09-22 review: codex updated twice; Claude Code first
     dump = json.loads((e.tmp / "env.json").read_text(encoding="utf-8"))
     assert dump["AGY_CLI_DISABLE_AUTO_UPDATE"] == "true" and dump["MUSE_SYNC_UPDATE"] == "1" and "- **update Claude Code:** exit 0" in out   # 2026-10-12: muse has no update subcommand; its launcher updates in the foreground
+    k = len(e.calls()); assert run(e, "doctor", "--update", "--driver", "codex", "--driver-model", "x") == (code, out) and [c for c in e.calls()[k:] if c[:1] == ["update"]] == [["update"], ["update"], ["update", "agy"], ["update", "muse"]]   # any-driver B5: the table and --update ignore both overrides (S4)
     e.mp.setattr(parsec, "CLAUDE", ["parsec-no-such-claude"])        # Brandon, 2026-10-16: "it should check and update the Claude code cli"
     assert "\n- 🔴 **Claude Code:** parsec-no-such-claude not found on PATH\n" in run(e, "doctor")[1]
     (e.home / ".config" / "muse").mkdir(parents=True); (e.home / ".config" / "muse" / "auth.json").write_text("{}", encoding="utf-8"); (e.wt / "t1").mkdir()
@@ -1041,3 +1044,20 @@ def test_tier_readback(env):
     code, out = rnd(e, 4, "astra", "design", "--fast")
     assert e.record("design", 4, "astra")["tier_check"] == "verified" and e.record("design", 4, "astra")["tier"] == "fast"
     assert "service_tier=priority" in e.calls()[-1] and "tier: fast" in e.ledger().splitlines()[-1] and "tier: fast" not in e.ledger().splitlines()[-2]
+
+
+# row 18: the tool names the host that drives it from its own environment, or refuses (any-driver B1 to B5; host probes 2026-12-15; Q3 A)
+def test_driver_detection(env):
+    e = env
+    pf, first = lambda *x: run(e, "doctor", "--lane", "astra", "--kind", "design", "--feature", "09-22-x", *x), lambda out: next(l for l in out.splitlines() if l.startswith("- "))
+    prep = lambda *x: run(e, "round", "prepare", "--feature", "09-22-x", "--kind", "design", "--round", "1", "--lane", "opus", "--brief", str(e.brief), "--head", e.head, *x)
+    assert (r := pf())[0] == 0 and first(r[1]) == "- **Driver:** Claude Code (CLAUDECODE)", r[1]
+    e.mp.setenv("CODEX_COMPANION_SESSION_ID", "c"); e.mp.setenv("CODEX_COMPANION_TRANSCRIPT_PATH", "t"); assert first(pf()[1]) == "- **Driver:** Claude Code (CLAUDECODE)"   # B2: the Codex plugin inside Claude Code is no Codex marker
+    e.mp.setenv("ANTIGRAVITY_AGENT", "1"); assert first(pf("--driver-model", "m-x")[1]).startswith("- **Driver:** Antigravity (ANTIGRAVITY_AGENT; CLAUDECODE also set, read as inherited)")   # B3: agy passed CLAUDECODE to its commands
+    e.mp.setenv("CODEX_THREAD_ID", "t"); code, out = pf("--driver-model", "m-x")
+    assert code == 64 and "FAILED\n\n**markers of two hosts are set (checked CLAUDECODE, CODEX_THREAD_ID, ANTIGRAVITY_AGENT; set: CLAUDECODE, CODEX_THREAD_ID, ANTIGRAVITY_AGENT): pass --driver claude, codex or agy**\n" in out and first(out) == "- **Driver:** unknown", out
+    for k in ("CLAUDECODE", "CODEX_THREAD_ID", "ANTIGRAVITY_AGENT"): e.mp.delenv(k)
+    code, out = pf(); assert code == 64 and "FAILED\n\n**no host marker is set (checked CLAUDECODE, CODEX_THREAD_ID, ANTIGRAVITY_AGENT; set: none): pass --driver claude, codex or agy**\n" in out and first(out) == "- **Driver:** unknown", out   # B4: the one cause, no other host-gated check
+    assert rnd(e, 1)[0] == prep()[0] == 64 and "no host marker is set" in prep()[1] and not (e.feat / "rounds" / "design-r1-astra").exists() and not (e.feat / "rounds" / "design-r1-opus").exists()
+    assert first(pf("--driver", "codex", "--driver-model", "m-x")[1]).startswith("- **Driver:** Codex (--driver)") and rnd(e, 1, "astra", "design", "--driver", "claude")[0] == 0 and e.record("design", 1, "astra")["driver"] == "claude"   # B5: after the subcommand, like every other option
+    e.mp.setenv("ANTIGRAVITY_AGENT", "1"); e.mp.setenv("CLAUDECODE", "1"); assert prep("--driver", "claude")[0] == 0 and "Driver" not in run(e, "doctor", "--driver", "codex")[1]   # --driver claude lets an inherited-marker Claude Code through (known limit, C3); the table prints no Driver line

@@ -20,6 +20,7 @@ STILL_MINUTES = (10, 15, 20, 25)
 KINDS = ("design", "prereview", "diff", "lastlook", "panel")
 CLI_LANES = ("astra", "sol", "kimi", "muse", "neon")
 AGENT_OF = {"opus": "reviewer-opus", "fable": "reviewer-fable"}
+HOSTS = {"claude": ("Claude Code", "CLAUDECODE"), "codex": ("Codex", "CODEX_THREAD_ID"), "agy": ("Antigravity", "ANTIGRAVITY_AGENT")}   # the driving host's marker in the commands it runs (2026-12-15, evidence/host-probe); never CODEX_CI, which codex exec alone may set
 MARKERS = {"FIX": "🔴", "PASS": "🟢", "ESCALATE": "🟡", "BLIND": "🟡"}   # the debate skill's summary shape; NONE and WROTE-FILES are white
 VERDICTS = ("PASS", "FIX", "ESCALATE", "BLIND")
 SHELL_READS = "you may run read-only commands that read the tree or its history (git show, git log, git grep; rg is not on this sandbox's PATH); never a build, a test, a write or a fetch"   # 2026-09-23 audit: a driver's command ban cost a Sol round; 2026-09-28 audit: "not installed" was raised as a finding four times
@@ -132,6 +133,17 @@ def agent_seat(lane):
     head = text.split("---")[1] if text.startswith("---") else ""
     keys = dict(re.findall(r"^(\w+):\s*(.+?)\s*$", head, re.M))
     return keys.get("model", "unknown"), keys.get("effort", "unknown"), AGENT_OF[lane]
+
+
+def host(given):
+    """(key, name, how) of the driving host, from --driver or the markers; Q3 A: no marker, or two hosts', refuses. Another host's marker outranks
+    CLAUDECODE, which agy passed to its commands when started with Claude Code's variables (2026-12-15); a codex started so passed none."""
+    if given:
+        return given, HOSTS[given][0], "--driver"
+    on = [k for k, (_, m) in HOSTS.items() if os.environ.get(m)]
+    if len(left := [k for k in on if k != "claude"] or on) != 1:
+        raise Exit(64, f"{'markers of two hosts are' if left else 'no host marker is'} set (checked {', '.join(m for _, m in HOSTS.values())}; set: {', '.join(HOSTS[k][1] for k in on) or 'none'}): pass --driver claude, codex or agy")
+    return left[0], HOSTS[left[0]][0], HOSTS[left[0]][1] + ("; CLAUDECODE also set, read as inherited" if len(on) > 1 else "")
 
 
 def child_env():
@@ -610,6 +622,7 @@ def pretty_name(lane, kind, n):
 def prepare(args, launch):
     primary = primary_of(args.repo)
     cfg = load_config(primary)
+    drv = host(args.driver)                      # any-driver B4: before anything is written
     named, args.lane = args.lane, args.lane or cfg.get("reviewer", {}).get("codex_lane", "sol")   # the config's lane when none is named (2026-09-22 review)
     if args.lane not in (CLI_LANES if launch else tuple(AGENT_OF)) or (args.lane == "neon" and not named):   # Brandon, Q4-A (2026-11-20): Neon runs only with --lane neon, never as the config's default
         raise Exit(64, f"lane {args.lane} (from the config's codex_lane) " + ("runs only by name: pass --lane neon" if args.lane == "neon" else "is not a lane"))   # r3, r4: before anything is written, a panel folder included
@@ -700,7 +713,7 @@ def prepare(args, launch):
     pending = {"kind": args.kind, "round": args.round, "lane": args.lane, "head": args.head, "base": args.base,
                "start": stamp(), "brief_sha256": sha256(args.brief), "tier": "fast" if args.fast else "default",
                "model": model, "effort": effort, "agent": agent, "resumed": bool(session), "session": session or (str(uuid.uuid4()) if args.lane == "muse" else None),   # D3: muse takes the tool's own id from round 1
-               "subject": subject, "worktree": str(tree), "feature": frel, "warnings": warnings}
+               "subject": subject, "worktree": str(tree), "feature": frel, "driver": drv[0], "warnings": warnings}
     write_json(folder / "pending.json", pending)
     for wl in warnings:                          # field audit 4: round run printed them only after the lane had finished
         print(f"warning: {wl}", flush=True)
@@ -1001,6 +1014,10 @@ def preflight(args):
     primary = primary_of(args.repo)
     cfg = load_config(primary)
     lines, fail = [], []
+    try:
+        drv = host(args.driver)
+    except Exit as e:                            # any-driver B4: the one cause; the host-gated checks below are skipped
+        drv = None; fail.append(str(e))
     row = lane_row(args.lane) if args.lane in lanes() else None
     cmd = list(row["command"]) if row else []
     if args.lane in ("astra", "sol"):
@@ -1043,6 +1060,7 @@ def preflight(args):
             fail.append("the docs root is in the primary checkout and this session runs in a worktree, where the desktop app's file tools may not write: move docs_root outside the repo (setup)")
     else:
         raise Exit(64, f"lane {args.lane} is not a lane or a seat")   # 2026-09-22 review: a typo raised KeyError
+    lines.insert(0, f"- **Driver:** {f'{drv[1]} ({drv[2]})' if drv else 'unknown'}")   # the first bullet, under the heading and any FAILED line
     fdir = None
     if args.feature:
         try:
@@ -1152,6 +1170,7 @@ def parser():
         q.add_argument("--reference", help="one reference-code subfolder")
         q.add_argument("--fresh", action="store_true", help="do not resume")
         q.add_argument("--fast", action="store_true", help="codex service_tier=priority, on Brandon's word only")
+        drivers(q)
         if name == "prepare":                    # 2026-09-23 (0.1.10 last look): an agent's confirming round was recorded as fresh
             q.add_argument("--resume", metavar="AGENT_ID", help="opus or fable: the agent this round resumes; its newest record must name it or no agent")
     q = rnd.add_parser("collect", help="finalise a pending round, or mark one degraded or closed on Minor")
@@ -1175,7 +1194,13 @@ def parser():
     q.add_argument("--feature")
     for a in ("--fast", "--update"):
         q.add_argument(a, action="store_true")
+    drivers(q, " (the pre-flight only; the table and --update ignore it)")
     return p
+
+
+def drivers(q, note=""):
+    q.add_argument("--driver", choices=tuple(HOSTS), help="the driving host, when its marker cannot be read" + note)
+    q.add_argument("--driver-model", metavar="ID", help="the driver's model, when it cannot be read" + note)
 
 
 def main(argv=None):
