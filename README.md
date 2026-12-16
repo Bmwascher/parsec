@@ -528,9 +528,9 @@ The plugin stays lean because its size limits fail the build. An addition that w
 |---|---|
 | `tools/parsec.py` | 1,510 lines |
 | `tools/hooks.py` | 160 lines |
-| All tests | 2,015 lines |
+| All tests | 2,019 lines |
 | The frozen checkers | 522 lines |
-| All skill, template, agent and model prose | 16,875 words |
+| All skill, template, agent and model prose | 16,885 words |
 | Any one skill | 2,552 words |
 
 The notes for the Muse and Kimi lanes are not counted, because a session reads them only when that lane runs: Muse as the backup, Kimi by name.
@@ -550,10 +550,11 @@ The plugin cache is keyed on the version string, so a missed bump means a stale 
 1. Add a `## vX.Y.Z (date)` section at the top of [`CHANGELOG.md`](CHANGELOG.md), written in plain STE-checked English.
 2. Bump `version` in [`.claude-plugin/plugin.json`](.claude-plugin/plugin.json) as the **last commit before the Fable last look**.
 3. After the merge to `main`, the release workflow tags the version and publishes its changelog section. A push that doesn't change the version releases nothing.
-4. After the push, refresh parsec on every installed host with the repository's own tool, never an installed copy (one release behind, it may refresh no plugin at all), then confirm in its table that each installed commit matches the repository head:
+4. After the push, refresh parsec on every installed host with the repository's own tool, never an installed copy (one release behind, it may refresh no plugin at all), then run the doctor again, as the update prints its table before it refreshes anything, and confirm that each installed commit matches the repository head:
 
    ```powershell
    python tools/parsec.py doctor --update
+   python tools/parsec.py doctor
    ```
 
 <details>

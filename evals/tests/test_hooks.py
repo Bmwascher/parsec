@@ -262,7 +262,7 @@ def test_codex_stop(tmp_path, lines, fields, want):
 
 @pytest.mark.parametrize("lines,fields,want", [((pre(1), said(1), pre(2)), OFF, twice(GREEN)), ((pre(1), pre(2), said(1)), OFF, twice(GREEN)), ((pre(1), pre(2), said(2)), OFF, b""),
                                                ((pre(1), said(1), pre(1), numbered(json.loads(pre(1))["message"]["content"][0]["content"])), OFF, b""),   # the same block again, as a numbered Read too (Fable design r1 F9)
-                                               ((pre(1), pre(2), said(1)), {**OFF, "last_assistant_message": GREEN}, twice(GREEN)), ((pre(1), pre(2)), {**OFF, "last_assistant_message": GREEN}, twice(GREEN)),   # one post counted once; the transcript lags (Astra design r1 F2)
+                                               ((pre(1), pre(2), said(1)), {**OFF, "last_assistant_message": GREEN}, twice(GREEN)), ((pre(1), pre(2)), {**OFF, "last_assistant_message": GREEN}, twice(GREEN)), ((pre(1), pre(2), said(1)), {**OFF, "last_assistant_message": GREEN + "\n\nthe second"}, b""),   # one post counted once; the transcript lags (Astra design r1 F2)
                                                ((NOTE, POSTED, numbered(BLOCK)), OFF, b"")])
 def test_same_heading_blocks(tmp_path, lines, fields, want):
     assert hook("Stop", session(tmp_path, *lines, **fields))[:2] == (0, want)

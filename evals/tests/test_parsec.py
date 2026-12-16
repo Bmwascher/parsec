@@ -656,11 +656,12 @@ def test_doctor_every_host(env):                     # any-driver part two B18 t
     def rpc(listing, write=({"result": {"status": "ok"}},)):  # each hooks/list answer: three parsec statuses (or None, withheld), plus entries the trust must never touch
         hk = lambda key, st, src, plugin="parsec@parsec": {"key": key, "pluginId": plugin, "sourcePath": str(src / "hooks" / "hooks.json"), "currentHash": f"sha256:h-{key.replace('/', '_')}/sha256:c", "trustStatus": st}
         ans = [None if sts is None else {"result": {"data": [{"cwd": "c", "hooks": [hk(f"parsec@parsec:hooks/hooks.json:{ev}:0:0", st, cx / "0.1.66") for ev, st in zip(("stop", "session_start", "pre_tool_use"), sts)]
-               + [hk("hookprobe@m:hooks/hooks.json:stop:0:0", "modified", cx / "0.1.66", "hookprobe@m"), hk("parsec@parsec:hooks/hooks.json:stop:9:0", "modified", e.tmp)]}]}} for sts in listing]
+               + [hk("hookprobe@m:hooks/hooks.json:stop:0:0", "modified", cx / "0.1.66", "hookprobe@m"), hk("parsec@parsec:hooks/hooks.json:stop:9:0", "modified", e.tmp), hk("parsec@parsec:hooks/hooks.json:stop:7:0", "modified", cx / "0.1.66", "other@m"), hk("parsec@parsec:other.json:stop:0:0", "modified", cx / "0.1.66")]}]}} for sts in listing]   # the last two each fail one filter alone (Sol diff r1 F5)
         (f := e.tmp / "rpc.json").write_text(json.dumps({"hooks/list": ans, "config/batchWrite": list(write)}), encoding="utf-8"); e.mp.setenv("FAKE_RPC", str(f))
     group = lambda out, name: out.split(f"**{name}**\n", 1)[1].split("\n\n", 1)[0] if f"**{name}**\n" in out else None
     assert (r := run(e, "doctor"))[0] == 0 and group(r[1], "Codex") is None and group(r[1], "Antigravity") is None and "**Claude Code**" in r[1]
     codex("0.1.66", None); assert (r := run(e, "doctor"))[0] == 0 and group(r[1], "Codex") is None   # a malformed record gives no group
+    (cx / "0.1.66" / ".codex-marketplace-install.json").write_text('{"revision": null}', encoding="utf-8"); assert group(run(e, "doctor")[1], "Codex") is None   # Sol diff r1 F4
     codex("0.1.9", "0" * 40); codex("0.1.66", e.head); rpc([("trusted",) * 3])
     assert group(r := run(e, "doctor")[1], "Codex") == f"- 🟢 **plugin install:** 0.1.66 at {e.head[:8]}: ok\n- 🟢 **Codex CLI:** fake-cli 1.0\n- 🟢 **hook trust:** trusted (3 parsec entries)" and r.startswith("### 🟢"), r   # 0.1.66, not 0.1.9, by version order
     rpc([("modified", "modified", "trusted")]); assert "- 🔴 **hook trust:** 2 modified, 1 trusted: parsec's hooks do not run in Codex until doctor --update re-trusts them" in (r := run(e, "doctor")[1]) and r.startswith("### 🔴"), r
@@ -668,10 +669,12 @@ def test_doctor_every_host(env):                     # any-driver part two B18 t
     rpc([("trusted",) * 3]); codex("0.1.66", "1" * 40); assert f"- 🔴 **plugin install:** 0.1.66 at 11111111: STALE (repo head {e.head[:8]}; doctor --update refreshes it)" in run(e, "doctor")[1]; codex("0.1.66", e.head)
     git("clone", "-q", str(e.repo), str(ag), cwd=e.tmp); (ag / "plugin.json").write_text('{"version": "0.1.66"}', encoding="utf-8")
     assert group(run(e, "doctor")[1], "Antigravity") == f"- 🟢 **plugin install:** 0.1.66 at {e.head[:8]}: ok\n- 🟢 **Antigravity CLI:** fake-cli 1.0"
+    (ag / "plugin.json").write_text('{"version": null}', encoding="utf-8"); assert group(run(e, "doctor")[1], "Antigravity") is None; (ag / "plugin.json").write_text('{"version": "0.1.66"}', encoding="utf-8")   # Sol diff r1 F4
     git("checkout", "-q", e.base, cwd=ag); e.mp.setattr(parsec, "PLUGIN", ag)   # no marketplace record: the source's head, never PLUGIN's own (an Antigravity clone behind it)
     assert f"0.1.66 at {e.base[:8]}: STALE (repo head {e.head[:8]}; " in group(r := run(e, "doctor")[1], "Antigravity") and f"0.1.66 at {e.head[:8]}: ok" in group(r, "Codex"), r
     e.mp.setattr(parsec, "PARSEC_SOURCE", str(e.tmp / "nowhere")); r = run(e, "doctor")[1]
     assert r.startswith("### 🟢") and "next: run" not in r and all(f": not compared (repo head unknown)" in group(r, g).splitlines()[0] and "⚪" in group(r, g) for g in ("Claude Code", "Codex", "Antigravity")), r
+    (plug / "installed_plugins.json").write_text("{}", encoding="utf-8"); (plug / "known_marketplaces.json").write_text(json.dumps({"parsec": {"installLocation": str(e.repo)}}), encoding="utf-8"); assert f"0.1.66 at {e.head[:8]}: ok" in group(run(e, "doctor")[1], "Codex"); (plug / "known_marketplaces.json").unlink(); (plug / "installed_plugins.json").write_text(json.dumps({"plugins": {"parsec@parsec": [{"version": "0.1.0", "gitCommitSha": e.head}]}}), encoding="utf-8")   # Sol diff r1 F3: the marketplace without the plugin
     e.mp.setattr(parsec, "PARSEC_SOURCE", str(e.repo)); (ag / ".git").rename(ag / "git-moved"); assert "0.1.66 at : STALE" in group(run(e, "doctor")[1], "Antigravity"); (ag / "git-moved").rename(ag / ".git")
     e.mp.setattr(parsec, "PLUGIN", REPO)
     for k in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "GEMINI_API_KEY", "META_API_KEY", "CODEX_HOME"): e.mp.setenv(k, "x")
@@ -1233,6 +1236,7 @@ def test_author_outside_claude_code(env):            # any-driver part two B4 to
         m.setattr(parsec.os, "replace", lambda *x: (_ for _ in ()).throw(OSError("ended"))); old = (d.parent / "record.json").read_bytes()
         with pytest.raises(OSError): parsec.write_json(d.parent / "record.json", {"x": 1})
     assert (d.parent / "record.json").read_bytes() == old   # B9: a whole record or none (Sol design r1 F5)
+    e.mp.setenv("FAKE_WRITE", f"rounds/author-r{k + 1}/record.json.tmp"); assert au("--fresh")[0] == 66 and (e.feat / "rounds" / f"author-r{(k := next(n))}" / "record.json.tmp").read_bytes() == b"written by the reviewer\n"   # Sol diff r1 F1: the record's own write never overwrites it
     e.mp.setenv("FAKE_WRITE", "other.md"); e.mp.setenv("FAKE_SESSION", calls(e.feat / "other.md")); assert (r := au("--fresh"))[0] == 66 and "not read" not in r[1] and rec(k := next(n))["wrote"]
     e.mp.setenv("FAKE_WRITE", "../../code.txt"); e.mp.setenv("FAKE_SESSION", calls((str(e.repo)[0].swapcase() + str(e.repo)[1:]).replace("\\", "/") + "/code.txt", kind="Edit")); assert au("--fresh")[0] == 66 and rec(k := next(n))["wrote"] and not rec(k)["others"]; git("checkout", "--", "code.txt", cwd=e.repo)
     e.mp.setenv("FAKE_WRITE", "third.md"); e.mp.setenv("FAKE_SESSION", calls(e.feat / "spec.md")); code, out = au("--fresh"); k = next(n)   # B6: a change no call of the author names, as another phase's (Fable design r1 F1)

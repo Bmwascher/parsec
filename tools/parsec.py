@@ -7,7 +7,7 @@ No shell parses a prompt: every CLI starts from an argument list, the brief reac
 codex on standard input as bytes, and the tool finds lanes.toml and lanes/ from __file__.
 Every dated comment names the failure the line prevents; the design is step 4 of the
 rethink notes (2026-09-22)."""
-import argparse, contextlib, datetime as dt, hashlib, json, os, queue, re, shutil, sqlite3, subprocess, sys, threading, time, tomllib, urllib.request, uuid
+import argparse, contextlib, datetime as dt, hashlib, json, os, queue, re, shutil, sqlite3, subprocess, sys, tempfile, threading, time, tomllib, urllib.request, uuid
 from pathlib import Path
 
 PLUGIN = Path(__file__).resolve().parent.parent
@@ -81,7 +81,8 @@ def read_text(path):
 
 
 def write_json(path, data):                     # any-driver B9 (Sol design r1 F5): a tool ended mid-write leaves the whole record or none, never a part records() cannot parse
-    (tmp := Path(f"{path}.tmp")).write_text(json.dumps(data, indent=1, ensure_ascii=False), encoding="utf-8", newline="\n")
+    fd, tmp = tempfile.mkstemp(dir=Path(path).parent, prefix=Path(path).name + ".", suffix=".tmp")   # a new name, made exclusively: never a file an author left there (Sol diff r1 F1)
+    with open(fd, "w", encoding="utf-8", newline="\n") as f: f.write(json.dumps(data, indent=1, ensure_ascii=False))
     os.replace(tmp, path)
 
 
@@ -228,10 +229,10 @@ def host_install(key):
     try:
         if key == "codex":                       # one folder per version; vkey, as text order puts 0.1.9 after 0.1.66
             folder = max((p for p in (Path.home() / ".codex" / "plugins" / "cache" / "parsec" / "parsec").iterdir() if p.is_dir() and re.fullmatch(VERSION, p.name)), key=lambda p: vkey(p.name))
-            return folder.name, str(read_json(folder / ".codex-marketplace-install.json")["revision"]), folder
+            return folder.name, re.fullmatch(r"[0-9a-f]{40}", rev := read_json(folder / ".codex-marketplace-install.json")["revision"])[0], folder   # a revision that is no commit is no record (Sol diff r1 F4)
         folder = Path.home() / ".gemini" / "config" / "plugins" / "parsec"   # a git clone whose plugin.json names no commit (C5)
         r = git(["rev-parse", "HEAD"], folder) if (folder / ".git").exists() else None   # never a parent folder's repository
-        return str(read_json(folder / "plugin.json")["version"]), r.stdout.strip() if r and not r.returncode else "", folder
+        return re.fullmatch(VERSION, read_json(folder / "plugin.json")["version"])[0], r.stdout.strip() if r and not r.returncode else "", folder
     except Exception:
         return None
 
@@ -1221,10 +1222,8 @@ def codex_trust(cmd, write):
             ask(3, "config/batchWrite", {"edits": [{"keyPath": f"hooks.state.{json.dumps(h['key'])}.{k}", "mergeStrategy": "upsert", "value": v} for h in todo for k, v in zip(("trusted_hash", "trusted_content_hash"), h["currentHash"].split("/", 1))]})
             hooks = mine(ask(4, "hooks/list", {"cwds": [os.getcwd()]}))
         return [str(h.get("trustStatus")) for h in hooks], None
-    except Exit as e:
-        return None, str(e)
-    except Exception as e:                       # a codex that cannot start, a broken pipe, an answer of another shape: not read, never a crash
-        return None, f"{type(e).__name__}: {e}"[:160]
+    except Exception as e:                       # no answer, an error answer, or a codex that cannot start, a broken pipe, an answer of another shape: not read, never a crash
+        return None, str(e) if isinstance(e, Exit) else f"{type(e).__name__}: {e}"[:160]
     finally:
         if p:
             kill_tree(p)
@@ -1350,7 +1349,7 @@ def doctor(args):
     mkt, entry = installed_entry()
     known = Path.home() / ".claude" / "plugins" / "known_marketplaces.json"   # 2026-09-23: the cached copy is no git checkout, so /parsec:doctor always said STALE
     try:
-        src = Path(read_json(known)[mkt]["installLocation"])
+        src = Path(read_json(known)[mkt or "parsec"]["installLocation"])   # the marketplace stays registered when Claude Code's plugin is removed (Sol diff r1 F3)
         head = git(["rev-parse", "HEAD"], src).stdout.strip() if src.is_dir() else ""
     except Exception:                            # no marketplace record, or a malformed one (2026-09-23 pre-review)
         head = ""

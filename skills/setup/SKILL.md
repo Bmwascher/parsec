@@ -30,7 +30,7 @@ The config holds ONLY what the tool or the `debate` skill reads as data. Gates, 
 
 ## Outside Claude Code
 
-Under Codex or Antigravity, driver rule 8 first. The config stays `.claude/parsec.toml` on every host. Install parsec once per host: Codex from the GitHub marketplace (`codex plugin marketplace add Bmwascher/parsec`, then `codex plugin add parsec@parsec`), Antigravity with `agy plugin install https://github.com/Bmwascher/parsec`. The doctor is `python "${CLAUDE_PLUGIN_ROOT}/tools/parsec.py" doctor`, and its update `doctor --update`, which also re-trusts parsec's Codex hooks; under Antigravity the doctor is also the skill `parsec-cmd-doctor`.
+Under Codex or Antigravity, driver rule 8 first. The config stays `.claude/parsec.toml` on every host. Install parsec once per host: Codex from the GitHub marketplace (`codex plugin marketplace add Bmwascher/parsec`, then `codex plugin add parsec@parsec`), Antigravity with `agy plugin install https://github.com/Bmwascher/parsec`. The doctor is `python "${CLAUDE_PLUGIN_ROOT}/tools/parsec.py" doctor`, and its update `python "${CLAUDE_PLUGIN_ROOT}/tools/parsec.py" doctor --update`, which also re-trusts parsec's Codex hooks; under Antigravity the doctor is also the skill `parsec-cmd-doctor`.
 
 ## Worked example
 
