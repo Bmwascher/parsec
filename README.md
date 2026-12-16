@@ -105,7 +105,7 @@ flowchart TD
 
 The roles below are in the order they meet the work.
 
-- A **seat** is a job done by a Claude agent inside Claude Code. Its model lives in the agent file under [`agents/`](agents/).
+- A **seat** is a job done by a Claude agent inside Claude Code. Its model lives in the agent file under [`agents/`](agents/). When Codex or Antigravity drives, the tool runs the two reviewer seats itself on `claude -p`, read-only, with the agent file's model and effort.
 - A **lane** is a model from another tool that parsec launches from the command line. Lanes live in [`lanes.toml`](lanes.toml).
 
 ### Driver
@@ -138,9 +138,9 @@ These are the reviewers from other companies. They run the design debate before 
 
 | Rank | Lane | Model | When it runs |
 |---|---|---|---|
-| **Chain, first** | `neon` | ![Gemini 4 Neon](https://img.shields.io/badge/Gemini_4_Neon-via_agy-4285f4?style=flat-square) | Every gate, first in the chain; a review you ask for or a panel, when you say "Gemini" or "Google" |
-| **Chain, second** | `sol` | ![GPT-6.2 Sol](https://img.shields.io/badge/GPT--6.2_Sol-via_codex-10a37f?style=flat-square) | Every gate, after Neon (last when the project's config names Astra); a review you ask for, unless you name another lane, or name none and the config's `codex_lane` names Astra |
-| **Chain, third** | `astra` | ![GPT-6.3 Astra](https://img.shields.io/badge/GPT--6.3_Astra-via_codex-10a37f?style=flat-square) | Every gate, last in the chain (after Neon and before Sol when the project's config names it); a review you ask for or a panel, when you say "use Astra"; a review you ask for with no lane named, when the config's `codex_lane` names it |
+| **Chain, first** | `neon` | ![Gemini 4 Neon](https://img.shields.io/badge/Gemini_4_Neon-via_agy-4285f4?style=flat-square) | Every gate, first in the chain; a review you ask for or a panel, when you say "Gemini" or "Google". When an Antigravity driver runs Neon itself, this slot runs Gemini 4 Carbon High, its alternate |
+| **Chain, second** | `sol` | ![GPT-6.2 Sol](https://img.shields.io/badge/GPT--6.2_Sol-via_codex-10a37f?style=flat-square) | Every gate, after Neon (last when the project's config names Astra); a review you ask for, unless you name another lane, or name none and the config's `codex_lane` names Astra (when a Codex driver runs Sol itself, Sol's slot is skipped, and an unnamed review the config sends to Sol runs on Neon) |
+| **Chain, third** | `astra` | ![GPT-6.3 Astra](https://img.shields.io/badge/GPT--6.3_Astra-via_codex-10a37f?style=flat-square) | Every gate, last in the chain (after Neon and before Sol when the project's config names it); a review you ask for or a panel, when you say "use Astra"; a review you ask for with no lane named, when the config's `codex_lane` names it (when a Codex driver runs Astra itself, Astra's slot is skipped, and an unnamed review the config sends to Astra runs on Neon) |
 | **Backup** | `muse` | ![Muse Wonder Full](https://img.shields.io/badge/Muse_Wonder_Full-via_muse-0866ff?style=flat-square) | Only when codex is unavailable and you approve, or the config approves it in advance |
 | **By name** | `kimi` | ![Kimi K3.1 Pro](https://img.shields.io/badge/Kimi_K3.1_Pro-via_kimi-5f3dc4?style=flat-square) | When you name it; in a gate, one more slot after the last chain lane |
 
@@ -247,7 +247,7 @@ docs_root = "C:/Users/Brandon/Documents/KitnDev/_parsec/KitnUI"  # where feature
 worktrees = "C:/Users/Brandon/Documents/KitnDev/_worktrees"      # where worktrees go
 
 [reviewer]                       # optional; these are the defaults
-codex_lane          = "sol"      # or "astra"; round run's lane when --lane is omitted, and the gates' first codex lane
+codex_lane          = "sol"      # or "astra"; round run's lane when --lane is omitted (Neon when the driver runs this lane's model), and the gates' first codex lane
 backup_substitution = "ask"      # or "approved": Muse when codex is unavailable
 
 [[context]]                      # the reviewer's rubric, read first
@@ -360,7 +360,7 @@ A rare case is not always worth code. A finding that asks for handling of a case
 - **A design or diff debate ends** on a PASS, on a FIX with only Minor findings left, on your answer to an ESCALATE with no Critical or Important finding, or after 2 rounds with a verdict; the second round runs only when the first had a Critical or Important finding. In a gate, its findings are answered, and the next lane in the chain, or after the last lane the Fable look, reviews the result; a review you ask for ends there, and its summary says when the cap is reached. The Opus pre-review ends on a round with no new Critical or Important finding and no contested point left open.
 - **Two rounds is the cap** for each lane in a design or diff debate. A lane runs past it only on your word, for the last look's confirming round, or after a restarted gate, whose lanes get their 2 rounds again; a blocking finding from a round on your word or the confirming round is answered and then goes to you. The pre-review and a panel pause and ask you after five rounds of one lane. A spent budget never counts as a pass.
 - **A point contested twice** with evidence on both sides, in one lane or across lanes, goes to you at once.
-- **Reviewers keep their memory.** A CLI lane (Sol, Astra, Muse, Kimi or Neon) is resumed each round and must answer a continuity question. If it can't, the next round starts fresh with its earlier replies attached as evidence. An Opus or Fable agent is resumed by its id: `round collect --agent-id` records the id, and `round prepare --resume` checks it.
+- **Reviewers keep their memory.** A CLI lane (Sol, Astra, Muse, Kimi or Neon) is resumed each round and must answer a continuity question. If it can't, the next round starts fresh with its earlier replies attached as evidence. An Opus or Fable agent is resumed by its id: `round collect --agent-id` records the id, and `round prepare --resume` checks it. Outside Claude Code the tool resumes an Opus or Fable `claude -p` session itself, as for a CLI lane.
 
 ### The diff gate
 
@@ -375,7 +375,7 @@ After the build, the reviewers below look at the diff in order:
 An unrefuted blocking finding anywhere in the gate is fixed by the session, on a designed feature as a build step with its failing test first, unless the session reads it as a known limit: then it goes to you. One refuted as "not reachable" gets no code. A known limit gets no code either, and its line goes where `setup` says: one line in your project's list, or, with no list configured or a result nothing shows, a ledger line and no commit. Only the commit that the final PASS names is ever merged.
 
 > [!WARNING]
-> **A gate in which no cross-vendor lane gave a verdict since its start or restart is degraded, never a PASS**, except a small change in bounded work: one you can judge from the diff alone, 20 or fewer changed lines in 2 or fewer files (test files count only toward the lines), no new or changed API call, hook, event handler or timing, and no Critical or Important in any Opus pre-review round. The driver records why in the ledger, and the Fable last look still runs. A Critical or Important in that last look makes it not small: after the answer, a fix or a refutation, the chain runs on the head it leaves, then Fable's confirming question. A gate with codex down stays full when Neon, or a codex lane before codex went down, gave a verdict since the gate's start or restart; with no such verdict from any cross-vendor lane it is recorded as degraded and the finish report says so.
+> **A gate in which no cross-vendor lane gave a verdict since its start or restart is degraded, never a PASS**, except a small change in bounded work: one you can judge from the diff alone, 20 or fewer changed lines in 2 or fewer files (test files count only toward the lines), no new or changed API call, hook, event handler or timing, and no Critical or Important in any Opus pre-review round. The driver records why in the ledger, and the Fable last look still runs. A Critical or Important in that last look makes it not small: after the answer, a fix or a refutation, the chain runs on the head it leaves, then Fable's confirming question. A verdict counts as cross-vendor only when its model comes from a company other than that of every model that drove the gate since its start or restart. With the three standard lanes on their own models and one driver, that is all three under Claude Code, only Neon under Codex, and only Sol and Astra under Antigravity on Gemini. So with Claude Code driving, a gate with codex down stays full when Neon, or a codex lane before codex went down, gave a verdict since the gate's start or restart; a gate with no such verdict is recorded as degraded and the finish report says so.
 
 ### Panels and polls
 
@@ -447,7 +447,7 @@ checkout: C:/.../_worktrees/KitnEssentials-keybind-export (made by build)
 
 | Command | What it does |
 |---|---|
-| `round run` | Packages a round and runs it on a CLI lane (Sol, Astra, Muse, Kimi, Neon) in a clean review worktree |
+| `round run` | Packages a round and runs it on a CLI lane (Sol, Astra, Muse, Kimi, Neon), or outside Claude Code on a seat (Opus, Fable), in a clean review worktree |
 | `round prepare` | Packages a round for an in-session seat (Opus, Fable) and prints the dispatch details |
 | `round collect` | Finishes a pending round, or marks it degraded or closed on Minor |
 | `round close` | Removes the feature's review worktrees |
@@ -512,10 +512,10 @@ The plugin stays lean because its size limits fail the build. An addition that w
 |---|---|
 | `tools/parsec.py` | 1,331 lines |
 | `tools/hooks.py` | 116 lines |
-| All tests | 1,697 lines |
+| All tests | 1,794 lines |
 | The frozen checkers | 522 lines |
-| All skill, template, agent and model prose | 15,000 words |
-| Any one skill | 1,850 words |
+| All skill, template, agent and model prose | 15,973 words |
+| Any one skill | 2,552 words |
 
 The notes for the Muse and Kimi lanes are not counted, because a session reads them only when that lane runs: Muse as the backup, Kimi by name.
 

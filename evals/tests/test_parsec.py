@@ -57,7 +57,7 @@ def env(tmp_path, monkeypatch):
     lanes.write_text(f'[astra]\nmodel = "gpt-6-astra"\neffort = "high"\ncommand = {cmd}\n'
                      f'[sol]\nmodel = "gpt-5.6-sol"\neffort = "high"\ncommand = {cmd}\n'
                      f'[kimi]\nmodel = "kimi-code/k3"\ncommand = {cmd}\nhome = "{(tmp_path / "kimi-home").as_posix()}"\n'
-                     f'[neon]\nmodel = "gemini-4-neon-high"\neffort = "high"\ncommand = {cmd}\n'
+                     f'[neon]\nmodel = "gemini-4-neon-high"\neffort = "high"\ncommand = {cmd}\nalternate = {{ model = "gemini-4-carbon-high", effort = "medium" }}\n'
                      f'[muse]\nmodel = "muse-wonder-full-1.0"\neffort = "high"\ncommand = {cmd}\n', encoding="utf-8")
     (tmp_path / "kimi-home").mkdir()
     (tmp_path / "kimi-home" / "config.toml").write_text('[models."kimi-code/k3"]\ndefault_effort = "high"\n', encoding="utf-8")
@@ -69,8 +69,10 @@ def env(tmp_path, monkeypatch):
     monkeypatch.setenv("FAKE_LOG", str(log))
     monkeypatch.setenv("FAKE_STDOUT", "OpenAI Codex v9.9.9\n--------\nsession id: 01a0c9a2-0000-4000-8000-000000000001\n--------\n")
     monkeypatch.setenv("FAKE_REPLY", "Summary.\n\nVERDICT: FIX\n")
-    for k in ("FAKE_EXIT", "FAKE_VERSION_EXIT", "FAKE_USAGE", "FAKE_USAGE_EXIT", "FAKE_SLEEP", "FAKE_WRITE", "FAKE_STDERR", "FAKE_STDIN_COPY", "FAKE_ENV_DUMP", "FAKE_CHILD_PID_FILE", "CLAUDE_CODE_ENTRYPOINT"):   # FAKE_VERSION_EXIT: none from the runner's environment (Sol R5 F3, Astra F35)
+    for k in ("FAKE_EXIT", "FAKE_VERSION_EXIT", "FAKE_USAGE", "FAKE_USAGE_EXIT", "FAKE_SLEEP", "FAKE_WRITE", "FAKE_STDERR", "FAKE_STDIN_COPY", "FAKE_ENV_DUMP", "FAKE_CHILD_PID_FILE", "CLAUDE_CODE_ENTRYPOINT",   # FAKE_VERSION_EXIT: none from the runner's environment (Sol R5 F3, Astra F35)
+              "CODEX_THREAD_ID", "ANTIGRAVITY_AGENT", "ANTIGRAVITY_APP_DATA_DIR", "ANTIGRAVITY_CONVERSATION_ID", "CODEX_COMPANION_SESSION_ID", "CODEX_COMPANION_TRANSCRIPT_PATH"):   # any-driver: the host markers and model sources, as the runner's own host set them
         monkeypatch.delenv(k, raising=False)
+    monkeypatch.setenv("CLAUDECODE", "1")   # any-driver: every test runs as a Claude Code driver unless it says otherwise
 
     e = type("E", (), {})()
     e.tmp, e.repo, e.feat, e.brief, e.head, e.base, e.wt, e.home, e.log, e.mp = tmp_path, repo, feat, brief, head, base, wt, home, log, monkeypatch
@@ -620,6 +622,7 @@ def test_doctor_stale_install(env):
     assert code == 0 and [c for c in e.calls() if c[:1] == ["update"]] == [["update"], ["update"], ["update", "agy"], ["update", "muse"]]   # 2026-09-22 review: codex updated twice; Claude Code first
     dump = json.loads((e.tmp / "env.json").read_text(encoding="utf-8"))
     assert dump["AGY_CLI_DISABLE_AUTO_UPDATE"] == "true" and dump["MUSE_SYNC_UPDATE"] == "1" and "- **update Claude Code:** exit 0" in out   # 2026-10-12: muse has no update subcommand; its launcher updates in the foreground
+    k = len(e.calls()); assert run(e, "doctor", "--update", "--driver", "codex", "--driver-model", "x") == (code, out) and [c for c in e.calls()[k:] if c[:1] == ["update"]] == [["update"], ["update"], ["update", "agy"], ["update", "muse"]]   # any-driver B5: the table and --update ignore both overrides (S4)
     e.mp.setattr(parsec, "CLAUDE", ["parsec-no-such-claude"])        # Brandon, 2026-10-16: "it should check and update the Claude code cli"
     assert "\n- 🔴 **Claude Code:** parsec-no-such-claude not found on PATH\n" in run(e, "doctor")[1]
     (e.home / ".config" / "muse").mkdir(parents=True); (e.home / ".config" / "muse" / "auth.json").write_text("{}", encoding="utf-8"); (e.wt / "t1").mkdir()
@@ -1041,3 +1044,97 @@ def test_tier_readback(env):
     code, out = rnd(e, 4, "astra", "design", "--fast")
     assert e.record("design", 4, "astra")["tier_check"] == "verified" and e.record("design", 4, "astra")["tier"] == "fast"
     assert "service_tier=priority" in e.calls()[-1] and "tier: fast" in e.ledger().splitlines()[-1] and "tier: fast" not in e.ledger().splitlines()[-2]
+
+
+# row 18: the tool names the host that drives it from its own environment, or refuses (any-driver B1 to B5; host probes 2026-12-15; Q3 A)
+def test_driver_detection(env):
+    e = env
+    pf, first = lambda *x: run(e, "doctor", "--lane", "astra", "--kind", "design", "--feature", "09-22-x", *x), lambda out: next(l for l in out.splitlines() if l.startswith("- "))
+    prep = lambda *x: run(e, "round", "prepare", "--feature", "09-22-x", "--kind", "design", "--round", "1", "--lane", "opus", "--brief", str(e.brief), "--head", e.head, *x)
+    assert (r := pf())[0] == 0 and first(r[1]) == "- **Driver:** Claude Code (CLAUDECODE)", r[1]
+    e.mp.setenv("CODEX_COMPANION_SESSION_ID", "c"); e.mp.setenv("CODEX_COMPANION_TRANSCRIPT_PATH", "t"); assert first(pf()[1]) == "- **Driver:** Claude Code (CLAUDECODE)"   # B2: the Codex plugin inside Claude Code is no Codex marker
+    e.mp.setenv("ANTIGRAVITY_AGENT", "1"); assert first(pf("--driver-model", "m-x")[1]).startswith("- **Driver:** Antigravity (ANTIGRAVITY_AGENT; CLAUDECODE also set, read as inherited)")   # B3: agy passed CLAUDECODE to its commands
+    e.mp.setenv("CODEX_THREAD_ID", "t"); code, out = pf("--driver-model", "m-x")
+    assert code == 64 and "FAILED\n\n**markers of two hosts are set (checked CLAUDECODE, CODEX_THREAD_ID, ANTIGRAVITY_AGENT; set: CLAUDECODE, CODEX_THREAD_ID, ANTIGRAVITY_AGENT): pass --driver claude, codex or agy**\n" in out and first(out) == "- **Driver:** unknown", out
+    assert rnd(e, 1)[0] == prep()[0] == 64 and "markers of two hosts are set" in prep()[1] and not (e.feat / "rounds" / "design-r1-astra").exists() and not (e.feat / "rounds" / "design-r1-opus").exists()   # Sol diff r1 F3, r2 F3
+    for k in ("CLAUDECODE", "CODEX_THREAD_ID", "ANTIGRAVITY_AGENT"): e.mp.delenv(k)
+    code, out = pf(); assert code == 64 and "FAILED\n\n**no host marker is set (checked CLAUDECODE, CODEX_THREAD_ID, ANTIGRAVITY_AGENT; set: none): pass --driver claude, codex or agy**\n" in out and first(out) == "- **Driver:** unknown", out   # B4: the one cause, no other host-gated check
+    e.mp.setenv("FAKE_VERSION_EXIT", "1"); e.mp.setenv("CLAUDE_CODE_ENTRYPOINT", "claude-desktop"); assert (r := run(e, "doctor", "--lane", "fable", "--kind", "design", "--feature", "09-22-x"))[0] == 64 and "FAILED\n\n**no host marker is set (checked CLAUDECODE, CODEX_THREAD_ID, ANTIGRAVITY_AGENT; set: none): pass --driver claude, codex or agy**\n" in r[1] and "**CLI:**" not in r[1]; e.mp.delenv("FAKE_VERSION_EXIT"); e.mp.delenv("CLAUDE_CODE_ENTRYPOINT")   # Opus pre-review F2: a seat's pre-flight runs no claude probe and no desktop check either
+    assert rnd(e, 1)[0] == prep()[0] == 64 and "no host marker is set" in prep()[1] and not (e.feat / "rounds" / "design-r1-astra").exists() and not (e.feat / "rounds" / "design-r1-opus").exists()
+    assert first(pf("--driver", "codex", "--driver-model", "m-x")[1]).startswith("- **Driver:** Codex (--driver)") and rnd(e, 1, "astra", "design", "--driver", "claude")[0] == 0 and e.record("design", 1, "astra")["driver"] == "claude"   # B5: after the subcommand, like every other option
+    e.mp.setenv("ANTIGRAVITY_AGENT", "1"); e.mp.setenv("CLAUDECODE", "1"); assert prep("--driver", "claude")[0] == 0 and "Driver" not in run(e, "doctor", "--driver", "codex")[1]   # --driver claude lets an inherited-marker Claude Code through (known limit, C3); the table prints no Driver line
+
+
+# row 19: the driver's model, and a CLI lane that would run it (any-driver B6 to B11; Q2c A, Q-A, Q-D2, Q-E, Q-F; host probes 2026-12-15)
+def test_driver_model_and_lane_swap(env):
+    import sqlite3
+    e = env
+    pf, first = lambda lane, *x: run(e, "doctor", "--lane", lane, "--kind", "design", "--feature", "09-22-x", *x), lambda out: next(l for l in out.splitlines() if l.startswith("- "))
+    bare = lambda *x: run(e, "round", "run", "--feature", "09-22-x", "--kind", "diff", "--round", "1", "--brief", str(e.brief), "--head", e.head, "--base", e.base, *x)
+    skip = "sol would run gpt-5.6-sol, the driver's own model, and lanes.toml names no alternate: skip this slot (skip ledger line, driver's model); an unnamed round run takes neon: its pre-flight is doctor --lane neon"
+    assert rnd(e, 1, "sol", "prereview", "--driver-model", "gpt-5.6-sol")[0] == 0 and "gpt-5.6-sol" in e.calls()[-1] and e.record("prereview", 1, "sol")["driver_model"] is None   # B1: under Claude Code no lane swaps and no model is read
+    assert (r := rnd(e, 1, "kimi", "design", "--driver", "codex", "--driver-model", "gpt-6-luna"))[1] and (k := e.record("design", 1, "kimi"))["effort"] == "lane home" and k["driver"] == "codex" and k["driver_model"] == "gpt-6-luna" and "--effort" not in e.calls()[-1]   # B11: Kimi's effort stays in its lane home
+    e.mp.setenv("CODEX_THREAD_ID", "th-1"); (e.home / ".codex" / "sessions" / "2026" / "rollout-2026-12-15T00-00-00-th-1.jsonl").write_text('{"model":"gpt-6-luna"}\n{"payload":{"model": "gpt-5.6-sol"}}\n', encoding="utf-8")
+    code, out = pf("sol"); assert code == 64 and skip in out and first(out).startswith("- **Driver:** Codex (CODEX_THREAD_ID; CLAUDECODE also set, read as inherited), model gpt-5.6-sol (Codex's rollout file "), out   # B6, B9: the last model the rollout names
+    assert (r := rnd(e, 1, "sol"))[0] == 64 and skip in r[1] and not (e.feat / "rounds" / "design-r1-sol").exists() and pf("astra")[0] == 0 and rnd(e, 1, "astra")[0] == 0 and (a := e.record("design", 1, "astra"))["model"] == "gpt-6-astra" and (a["driver"], a["driver_model"]) == ("codex", "gpt-5.6-sol")   # B9: the other OpenAI lane runs
+    code, out = rnd(e, 2, "astra", "design", "--driver-model", "gpt-6-luna"); differs = "--driver-model gpt-6-luna differs from gpt-5.6-sol, which Codex's rollout file "
+    assert code == 0 and f"warning: {differs}" in out and any(w.startswith(differs) for w in e.record("design", 2, "astra")["warnings"]) and differs in pf("astra", "--driver-model", "gpt-6-luna")[1] and e.record("design", 2, "astra")["driver_model"] == "gpt-6-luna", out   # B6: the given id decides; the warning shows a stale one
+    assert rnd(e, 1, "sol", "design", "--driver-model", "gpt-5.6-sol-high")[0] == 0 and "gpt-5.6-sol" in e.calls()[-1]   # B9: only Neon's ids lose a level suffix
+    code, out = bare("--fast"); assert code == 65 and (n := e.record("diff", 1, "neon"))["tier"] == "default" and "gemini-4-neon-high" in e.calls()[-1] and not any("service_tier" in a for a in e.calls()[-1]) and "warning: --fast applies to codex lanes only: neon runs on its own tier" in out, out   # B10: Q-A, Fall to Neon; no NONE-free fake agy reply here
+    with open(e.repo / ".claude" / "parsec.toml", "a", encoding="utf-8") as f: f.write('[reviewer]\ncodex_lane = "astra"\n')
+    assert bare("--driver-model", "gpt-6-astra")[0] == 65 and e.record("diff", 1, "neon")["driver_model"] == "gpt-6-astra" and "astra would run gpt-6-astra" in pf("astra", "--driver-model", "gpt-6-astra")[1] and "takes neon" in pf("astra", "--driver-model", "gpt-6-astra")[1] and "takes neon" not in pf("sol", "--driver-model", "gpt-5.6-sol")[1]   # the fallback is Neon whichever codex lane the config names; only the config's codex_lane names it
+    assert (r := rnd(e, 1, "neon", "prereview", "--fast"))[0] == 65 and e.record("prereview", 1, "neon")["tier"] == "default" and "warning: --fast applies to codex lanes only" in r[1] and not any("service_tier" in a for a in e.calls()[-1])
+    unread, n = "the driver's model is not read (", len(e.calls())
+    code, out = pf("neon", "--driver", "agy"); assert code == 64 and unread in out and "pass --driver-model <id>; this is no skip" in out and first(out).endswith(", model not read"), out   # B7, Q-E A
+    seen = {p: p.stat().st_mtime_ns for p in (e.feat / "rounds").rglob("*")}
+    assert rnd(e, 1, "neon", "design", "--driver", "agy")[0] == 64 and (r := bare("--driver", "agy"))[0] == 64 and {p: p.stat().st_mtime_ns for p in (e.feat / "rounds").rglob("*")} == seen and unread in r[1] and "takes neon" not in r[1] and not (e.feat / "rounds" / "design-r1-neon").exists() and pf("opus", "--driver", "agy")[0] == 0 and len(e.calls()) == n + 4   # no fallback when unread; a seat goes on; the calls are the Neon pre-flight's agy version, models and usage and the seat's claude version
+    e.mp.delenv("CODEX_THREAD_ID"); (db := e.tmp / "agyhome" / "conversations").mkdir(parents=True); e.mp.setenv("ANTIGRAVITY_AGENT", "1"); e.mp.setenv("ANTIGRAVITY_APP_DATA_DIR", str(e.tmp / "agyhome")); e.mp.setenv("ANTIGRAVITY_CONVERSATION_ID", "conv1")
+    row = lambda i, b: (c := sqlite3.connect(db / "conv1.db"), c.execute("CREATE TABLE IF NOT EXISTS gen_metadata (idx INTEGER, data BLOB, size INTEGER)"), c.execute("INSERT INTO gen_metadata VALUES (?, ?, ?)", (i, b, len(b))), c.commit(), c.close())
+    row(1, b"\x0a\x08orchestrator-x\x12"); assert unread in pf("neon")[1] and rnd(e, 1, "neon")[0] == 64 and not (e.feat / "rounds" / "design-r1-neon").exists()   # a blob with no known id shape; Astra diff r1 F3
+    row(2, b"\x0a\x14gemini-4-hydrogen-high2\x1a"); row(3, b"\x0a\x12gemini-4-neon-xhigh2\x1a")
+    e.mp.setenv("FAKE_STDOUT", "gemini-4-carbon-high\tGemini 4 Carbon (High)\n"); code, out = pf("neon")
+    assert code == 0 and ", model gemini-4-neon-xhigh (Antigravity's conversation database " in first(out) and "- **Model:** gemini-4-carbon-high, effort medium" in out and ["models"] in e.calls(), out   # B8: the tag byte 2 never joins the id; Carbon checked in agy models
+    for k, v in (("FAKE_STDOUT", json.dumps({"conversation_id": "cv-1", "status": "SUCCESS", "response": "VERDICT: PASS\n"})), ("FAKE_AGY_LOG", "CLI settings initialized: permissions=&{Allow:[] Deny:[write_file(*) command(*) read_url(*) execute_url(*) mcp(*)] Ask:[]}\n")): e.mp.setenv(k, v)
+    code, out = rnd(e, 1, "neon"); assert code == 0 and (a := e.calls()[-1])[a.index("--model") + 1] == "gemini-4-carbon-high" and (c := e.record("design", 1, "neon"))["model"] == "gemini-4-carbon-high" and c["effort"] == "medium" and c["driver_model"] == "gemini-4-neon-xhigh" and "warning: neon would run gemini-4-neon-high, the driver's own model: it runs gemini-4-carbon-high, the alternate lanes.toml names (Q2c A)" in out, out
+    fresh, n = "run this round with --fresh and the earlier rounds' briefs and replies passed by --file from their own folders (debate, Continuity)", len(e.calls())
+    assert (r := rnd(e, 2, "neon", "design", "--driver-model", "gemini-4-hydrogen-high"))[0] == 64 and f"neon ran gemini-4-carbon-high in its last design round and would run gemini-4-neon-high now: {fresh}" in r[1] and not (e.feat / "rounds" / "design-r2-neon").exists()   # B8: no resumed conversation changes model
+    assert rnd(e, 2, "neon", "design", "--driver-model", "gemini-4-hydrogen-high", "--fresh")[0] == 0 and e.record("design", 2, "neon")["model"] == "gemini-4-neon-high" and (r := rnd(e, 3, "neon"))[0] == 64 and fresh in r[1] and len(e.calls()) == n + 1 and not (e.feat / "rounds" / "design-r3-neon").exists()   # and back: the driver moved onto Neon
+    row(4, b"\x0a\x14claude-sonnet-5-5-high2\x1a"); out = pf("neon")[1]; assert ", model claude-sonnet-5-5-high (" in first(out) and "- **Model:** gemini-4-neon-high, effort high" in out, out   # B11: a Claude driver changes no lane
+
+
+# row 20: outside Claude Code the Opus and Fable seats run as round run lanes on claude -p (any-driver B12 to B16; probes C4 to C10, 2026-12-15; Q4 A)
+def test_seat_lane_outside_claude_code(env):
+    e = env
+    seat = lambda lane, kind, n, *x: run(e, "round", "run", "--feature", "09-22-x", "--kind", kind, "--round", str(n), "--lane", lane, "--brief", str(e.brief), "--head", e.head, "--base", e.base, *x)
+    sent, last = lambda kind, n, lane: (e.feat / "rounds" / f"{kind}-r{n}-{lane}" / "brief.md").read_bytes(), lambda flag: (a := e.calls()[-1])[a.index(flag) + 1]
+    e.brief.write_bytes(b"# Brief\n\n## 2. Task\n\nread it\n\n## 3. Rules\n\n- r\n\n## 7. Final check\n"); (e.tmp / "look").mkdir()
+    with open(e.repo / ".claude" / "parsec.toml", "a", encoding="utf-8") as f: f.write(f'[[context]]\npath = "{(e.tmp / "look").as_posix()}"\nrole = "lookup"\n[[context]]\npath = "{(e.tmp / "refs").as_posix()}"\nrole = "reference-code"\n')
+    (e.tmp / "refs" / "other").mkdir(parents=True)
+    for k, v in (("FAKE_STDOUT", "Summary.\n\nCritical: 0, Important: 0, Minor: 0\n\nVERDICT: PASS\n"), ("FAKE_STDIN_COPY", str(e.tmp / "stdin.bin")), ("FAKE_ENV_DUMP", str(e.tmp / "env.json")), ("ANTHROPIC_API_KEY", "k"), ("ANTHROPIC_AUTH_TOKEN", "t")): e.mp.setenv(k, v)
+    assert (r := seat("opus", "prereview", 1))[0] == 64 and "under Claude Code the opus and fable seats are subagents: round prepare, then dispatch the agent" in r[1] and not (e.feat / "rounds" / "prereview-r1-opus").exists()   # B14, Q4 A
+    assert (r := run(e, "round", "prepare", "--feature", "09-22-x", "--kind", "prereview", "--round", "1", "--lane", "opus", "--brief", str(e.brief), "--head", e.head, "--base", e.base, "--driver", "codex"))[0] == 64 and "under Codex the opus and fable seats run as lanes: round run --lane opus" in r[1] and not (e.feat / "rounds" / "prereview-r1-opus").exists() and not e.calls()
+    code, out = seat("fable", "lastlook", 1, "--driver", "codex", "--driver-model", "gpt-6-luna", "--reference", "mistyped"); a, (model, effort, agent), sid = e.calls()[-1], parsec.agent_seat("fable"), last("--session-id")
+    assert code == 0 and a[:7] == ["-p", "--output-format", "text", "--safe-mode", "--restricted", "--tools", "Read,Grep,Glob"] and (last("--model"), last("--effort")) == (model, effort) and uuid.UUID(sid) and "--resume" not in a and {a[i + 1] for i, x in enumerate(a) if x == "--add-dir"} == {str(e.repo.resolve()), str((e.tmp / "look").resolve())}, (out, a)   # B12: C4 to C8; Sol diff r1 F2: a reference child that does not exist grants no folder, never its parent
+    assert (e.tmp / "stdin.bin").read_bytes() == sent("lastlook", 1, "fable") and b"### Diff insert" in sent("lastlook", 1, "fable") and b"Fable-look insert" in sent("lastlook", 1, "fable") and (e.feat / "rounds" / "lastlook-r1-fable" / "reply.md").read_text(encoding="utf-8") == os.environ["FAKE_STDOUT"]
+    rec, child = e.record("lastlook", 1, "fable"), json.loads((e.tmp / "env.json").read_text(encoding="utf-8")); assert (rec["agent"], rec["driver"], rec["session"], rec["driver_model"], rec["resumed"], rec["verdict"], rec["degraded"]) == (agent, "codex", sid, "gpt-6-luna", False, "PASS", None) and "ANTHROPIC_API_KEY" not in child and "ANTHROPIC_AUTH_TOKEN" not in child   # B16, C10
+    line = f"\n\ncli exit 0 · {rec['seconds']} s · fresh session {sid}"; assert line in out[out.rindex("\n### "):] and line in (e.feat / "summaries.md").read_text(encoding="utf-8") and "in-session agent" not in out and "since prepare" not in out, out   # B12, approved: the block carries the CLI line
+    assert f"- your lane, Fable: {parsec.SEAT_READS}\n" in (e.wt / "_review" / "proj-09-22-x-lastlook-fable" / ".parsec" / "context.md").read_text(encoding="utf-8")
+    assert seat("fable", "lastlook", 2, "--driver", "codex")[0] == 0 and last("--resume") == sid and "--session-id" not in e.calls()[-1] and b" insert" not in sent("lastlook", 2, "fable") and sent("lastlook", 2, "fable").endswith(parsec.CONTINUITY.encode()) and e.record("lastlook", 2, "fable")["resumed"] is True   # B13: the confirming question gets no insert
+    assert seat("fable", "lastlook", 3, "--driver", "codex", "--fresh")[0] == 0 and last("--session-id") != sid and b"Fable-look insert" in sent("lastlook", 3, "fable")
+    e.mp.setenv("FAKE_STDOUT", "cut short"); assert seat("fable", "lastlook", 4, "--driver", "codex", "--fresh")[0] == 65; e.mp.setenv("FAKE_STDOUT", "VERDICT: PASS\n")
+    assert seat("fable", "lastlook", 4, "--driver", "codex")[0] == 0 and "--resume" in e.calls()[-1] and b"Fable-look insert" in sent("lastlook", 4, "fable")   # Astra diff r2 F1: after a gate restart, a new look's retry is still a first look, whatever verdicts earlier looks gave
+    assert seat("opus", "prereview", 1, "--driver", "agy")[0] == 0 and e.record("prereview", 1, "opus")["driver_model"] is None and seat("opus", "prereview", 2, "--driver", "agy")[0] == 0 and "--resume" in e.calls()[-1] and b"### Diff insert" in sent("prereview", 2, "opus")   # B7: a seat never stops for an unread model; a resumed pre-review keeps its insert
+    e.mp.setenv("CODEX_THREAD_ID", "th-9"); (e.home / ".codex" / "sessions" / "2026" / "rollout-x-th-9.jsonl").mkdir(); e.mp.delenv("CLAUDECODE")   # Sol diff r1 F1: a rollout that cannot be opened (here a folder) is an unread model (B7)
+    assert seat("opus", "prereview", 3)[0] == 0 and seat("opus", "prereview", 4, "--driver-model", "gpt-6-luna")[0] == 0 and e.record("prereview", 4, "opus")["driver_model"] == "gpt-6-luna" and (r := run(e, "doctor", "--lane", "astra", "--kind", "design", "--feature", "09-22-x"))[0] == 64 and "the driver's model is not read (" in r[1], r[1]
+    e.mp.delenv("CODEX_THREAD_ID"); e.mp.setenv("CLAUDECODE", "1")
+    e.mp.setenv("FAKE_STDOUT", "cut short"); assert seat("fable", "design", 1, "--driver", "codex")[0] == 65; e.mp.setenv("FAKE_STDOUT", "VERDICT: PASS\n")
+    assert seat("fable", "design", 1, "--driver", "codex")[0] == 0 and "--resume" in e.calls()[-1] and b"Fable-look insert" in sent("design", 1, "fable")   # Astra diff r1 F1: a retry after NONE is still the first look, inserts kept
+    with pytest.MonkeyPatch.context() as m: m.setattr(parsec.Path, "exists", lambda self: True); assert parsec.seat_argv("m", "e", "s", False, [e.tmp / "moved"])[-2:] == ["--add-dir", str(e.tmp / "moved")]   # Sol diff r2 F2: a folder gone after the exists check grants itself, never its parent
+    (p := e.home / ".claude" / "projects" / "C--x" / f"{sid}.jsonl").parent.mkdir(parents=True); p.write_text("{}\n", encoding="utf-8"); assert parsec.claude_session_file(sid) == p
+    pf = lambda *x: run(e, "doctor", "--lane", "fable", "--kind", "design", "--feature", "09-22-x", *x)
+    e.mp.setenv("FAKE_VERSION_EXIT", "1"); assert (r := pf("--driver", "codex"))[0] == 64 and "FAILED" in r[1] and "- **CLI:** fake-cli 1.0" in r[1], r[1]; e.mp.delenv("FAKE_VERSION_EXIT")   # B15
+    e.mp.setattr(parsec, "CLAUDE", ["parsec-no-such-claude"]); assert (r := pf("--driver", "codex"))[0] == 64 and "parsec-no-such-claude not found on PATH" in r[1]; e.mp.setattr(parsec, "CLAUDE", [sys.executable, str(FAKE)])
+    git("worktree", "add", "--detach", str(e.tmp / "side"), e.head, cwd=e.repo); e.mp.chdir(e.tmp / "side"); e.mp.setenv("CLAUDE_CODE_ENTRYPOINT", "claude-desktop")
+    assert pf("--driver", "agy")[0] == 0 and pf()[0] == 64; e.mp.chdir(e.repo)   # B15: the desktop worktree check under Claude Code only
+    (conf := e.repo / ".claude" / "parsec.toml").write_text(conf.read_text(encoding="utf-8") + '[reviewer]\ncodex_lane = "opus"\n', encoding="utf-8"); n = len(e.calls())
+    assert (r := run(e, "round", "run", "--feature", "09-22-x", "--kind", "diff", "--round", "1", "--brief", str(e.brief), "--head", e.head, "--base", e.base, "--driver", "codex"))[0] == 64 and "is not a lane" in r[1] and len(e.calls()) == n   # B10: refused before the seat route

@@ -4,6 +4,8 @@
 # what an alias resolves to was never measured (old item 81). `latest` is where the
 # doctor reads the CLI's newest release (2026-10-17); a lane without it is not compared.
 # `latest_after` names the text right before the version in a plain-text answer (agy's banner).
+# `alternate` is another model of the same company, run only when the row's model is the driver's own
+# (Brandon, 2026-12-15, Q2c A); a row without one skips its slot then (the debate skill's skip rule).
 
 [astra]                                 # last in each gate's chain, second when codex_lane names it (Brandon, 2026-12-03; 2026-12-06); elsewhere by name (2026-09-22)
 model = "gpt-6.3-astra"                 # 2026-12-11: Astra 6.3 (was gpt-6.2-astra, before that gpt-6-astra); measurements pending
@@ -40,6 +42,7 @@ latest = "https://api.meta.ai/muse-code/channels/muse-stable"   # the launcher's
 model = "gemini-4-neon-high"            # Gemini 4 Neon; the id's suffix picks the thinking level, High, Google's default (2026-11-20)
 effort = "high"                         # recorded only: the lane passes no --effort (agy 1.5.13's help lists one, 2026-11-20 P12); the id's suffix picks the level
 command = ["agy"]
+alternate = { model = "gemini-4-carbon-high", effort = "high" }   # Brandon, Q-D2: "A Carbon High", for an Antigravity driver on Neon; the id's suffix picks the level, as for Neon
 update = ["agy", "update"]              # Brandon, 2026-09-22: agy's own "Update CLI" subcommand
 # latest: the root of agy's updater is a plain-text banner, "Antigravity CLI auto updater is running! Stable Version: 1.4.2.
 # Rolled out to 100%" (2026-10-17). That day agy update took 1.2.16 to 1.4.2, the version the banner named, so the
