@@ -458,7 +458,7 @@ checkout: C:/.../_worktrees/KitnEssentials-keybind-export (made by build)
 
 ## The tool
 
-`tools/parsec.py` is one Python file, kept at or under 1,331 lines by a test. The skills call it, so you rarely need to. Every subcommand has `--help`, and exit code `64` means a usage or setup error, such as a missing config or an unknown lane.
+`tools/parsec.py` is one Python file, kept at or under 1,510 lines by a test. The skills call it, so you rarely need to. Every subcommand has `--help`, and exit code `64` means a usage or setup error, such as a missing config or an unknown lane.
 
 | Command | What it does |
 |---|---|
@@ -526,11 +526,11 @@ The plugin stays lean because its size limits fail the build. An addition that w
 
 | What | Limit |
 |---|---|
-| `tools/parsec.py` | 1,331 lines |
-| `tools/hooks.py` | 116 lines |
-| All tests | 1,794 lines |
+| `tools/parsec.py` | 1,510 lines |
+| `tools/hooks.py` | 160 lines |
+| All tests | 2,015 lines |
 | The frozen checkers | 522 lines |
-| All skill, template, agent and model prose | 15,973 words |
+| All skill, template, agent and model prose | 16,875 words |
 | Any one skill | 2,552 words |
 
 The notes for the Muse and Kimi lanes are not counted, because a session reads them only when that lane runs: Muse as the backup, Kimi by name.

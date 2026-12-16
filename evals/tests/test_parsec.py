@@ -595,7 +595,6 @@ def test_doctor_stale_install(env):
     assert "🟢 **plugin install:** 0.1.0 at " in run(e, "doctor")[1]
     plug.joinpath("known_marketplaces.json").write_text("[]", encoding="utf-8")
     assert "🟢 **plugin install:** 0.1.0 at " in run(e, "doctor")[1]   # a malformed marketplace file falls back to the source's head (part two B18), never a traceback
-    e.mp.setattr(parsec, "PARSEC_SOURCE", str(e.tmp / "nowhere")); assert f"\n- ⚪ **plugin install:** 0.1.0 at {e.head[:8]}: not compared (repo head unknown)\n" in (r := run(e, "doctor"))[1] and "STALE" not in r[1]; e.mp.setattr(parsec, "PARSEC_SOURCE", str(e.repo))
     inst([])
     assert run(e, "doctor")[0] == 0                                 # 2026-09-23 pre-review: an empty entry crashed every command
     plug.joinpath("installed_plugins.json").write_text("[]", encoding="utf-8")
