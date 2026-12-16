@@ -25,6 +25,7 @@ MARKERS = {"FIX": "🔴", "PASS": "🟢", "ESCALATE": "🟡", "BLIND": "🟡"}  
 VERDICTS = ("PASS", "FIX", "ESCALATE", "BLIND")
 SHELL_READS = "you may run read-only commands that read the tree or its history (git show, git log, git grep; rg is not on this sandbox's PATH); never a build, a test, a write or a fetch"   # 2026-09-23 audit: a driver's command ban cost a Sol round; 2026-09-28 audit: "not installed" was raised as a finding four times
 FILE_READS = "read with your file tools only; you have no shell; never a write or a fetch, except a seat's report path"   # Fable was told it had a shell; lanes/kimi-reviewer.md disallows Bash
+SEAT_READS = "read with your file tools only; you have no shell and no write; your final message is the whole report, and nothing before it is kept"   # a seat on claude -p: --tools Read,Grep,Glob, standard output is reply.md (C4, C5)
 CODEX_FLAGS = ["exec", "--sandbox", "read-only",                     # 2026-07-24: a resumed round lost its sandbox and wrote
                "--disable", "plugins", "--disable", "apps",           # 2026-07-28: sources on the reviewer's machine steered a review
                "--disable", "memories",                               # 2026-08-12: observed on without it; free
@@ -37,6 +38,9 @@ MUSE_FLAGS = ["exec", "--contributor-mode", "off",                  # 2026-10-12
 AGY_DENY = ["write_file(*)", "command(*)", "read_url(*)", "execute_url(*)", "mcp(*)"]   # 2026-11-20: agy's default mode wrote a file and ran git log (P2); writes and commands came back as tool errors and the review went on (P4, P8, C2); fetch and MCP refusal unprobed
 AGY_LEVEL = re.compile(r"-(low|medium|high|xhigh)$")   # agy's level suffixes (agy models, read 2026-12-15); Brandon, Q-F: "A Same model", so a Neon match ignores them
 AGY_ICONS = (b"\x00\x00\x01\x00", b"\x00\x00\x02\x00")   # 2026-12-05 P1: agy types a file that starts so (an uncompressed TGA too) as image/x-icon and sends it; Gemini answers 400 and the run ends with no review (4 AES runs)
+SEAT_FLAGS = ["-p", "--output-format", "text",   # C4 (2026-12-15, evidence/seat-probe): the brief on standard input, the final message alone, nothing on either stream before the end
+              "--safe-mode",                     # C6: no CLAUDE.md, installed plugins (parsec's hooks) or MCP servers, on Brandon's login
+              "--restricted", "--tools", "Read,Grep,Glob"]   # C5, C8: no shell, write, edit or fetch, a refused call leaving the run going; the file tools confined to the working folders
 PROMPT = "Read the file .parsec/brief.md and follow it exactly."   # kimi, muse and neon; nothing a driver typed reaches an argument list
 CONTINUITY = ("\n- This is a resumed round: above the VERDICT line, one line starting `CONTINUITY:` naming the verdict word of your most recent "
               "earlier round in this debate and one finding you raised there, or \"no findings\" if you raised none.\n")   # 2026-09-28 audit: gk-4's derived briefs lost it
@@ -188,7 +192,7 @@ def lane_model(lane, row, key, model, where, fallback):
 
 
 def child_env():
-    env = {k: v for k, v in os.environ.items() if k not in ("CODEX_HOME", "META_API_KEY", "GEMINI_API_KEY")}   # 2026-07-24: a redirected home read "Not logged in"; 2026-10-12: META_API_KEY outranks the Muse login and bills pay-as-you-go; 2026-11-20: GEMINI_API_KEY is a working key of unknown source and billing (Brandon, C1: never used)
+    env = {k: v for k, v in os.environ.items() if k not in ("CODEX_HOME", "META_API_KEY", "GEMINI_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_API_KEY")}   # 2026-07-24: a redirected home read "Not logged in"; 2026-10-12: META_API_KEY outranks the Muse login and bills pay-as-you-go; 2026-11-20: GEMINI_API_KEY is a working key of unknown source and billing (Brandon, C1: never used); 2026-12-15 C10: each Anthropic name outranks Brandon's login in claude -p
     env["NO_COLOR"] = "1"
     env["MUSE_NO_AUTO_UPDATE"] = "1"             # 2026-10-12: the muse launcher's background update must not land mid-debate
     env["AGY_CLI_DISABLE_AUTO_UPDATE"] = "true"  # old item 112: the literal true; agy's updater opened a console over the run (2026-09-17)
@@ -435,7 +439,7 @@ def write_package(root, args, primary, fdir, kind, ctx):   # ctx: prepare's one 
     pkg.mkdir(parents=True)
     shutil.copyfile(args.brief, pkg / "brief.md")                          # the same bytes
     lines, warnings, _, _, read = ctx                   # prepare's one context_lines result
-    lines.insert(0, f"- your lane, {args.lane.capitalize()}: {SHELL_READS if args.lane in ('astra', 'sol') else FILE_READS}")
+    lines.insert(0, f"- your lane, {args.lane.capitalize()}: {SHELL_READS if args.lane in ('astra', 'sol') else SEAT_READS if args.lane in AGENT_OF and args.sub == 'run' else FILE_READS}")
     ev = [(pkg / "evidence" / f"{k}-{src.name}", src) for k, src in enumerate([Path(f) for f in args.file or []], 1)]   # resolved and checked in prepare, never resolved again after a rerun's rename (Astra diff r3 F19 of 0.1.55, R11)
     lines += [f"- evidence: .parsec/evidence/{dst.name} is a copy of {src.name}" for dst, src in ev]   # 2026-09-23: a reviewer looked for notes.md by its own name; never the path, which can name a lane
     subject = {}
@@ -593,6 +597,11 @@ def muse_argv(row, session):
             "--session-id", session, PROMPT]     # one flag starts a new session and resumes an old one (P1, P2); the prompt is last
 
 
+def seat_argv(model, effort, session, resumed, read):   # C7: --effort; C8: an --add-dir per folder context.md names, as the file tools reach no other
+    return [program({"command": CLAUDE}), *CLAUDE[1:], *SEAT_FLAGS, "--model", model, "--effort", effort, "--resume" if resumed else "--session-id", session,
+            *[a for d in sorted({str(p if p.is_dir() else p.parent) for p in read}) for a in ("--add-dir", d)]]
+
+
 def icon_files(roots):   # each root a file or a folder; 2026-12-05 P3, P5: the Neon lane denies each such file by its exact path, as agy matched no glob (P2)
     def head(p):
         with p.open("rb") as f: return f.read(4)
@@ -607,6 +616,11 @@ def neon_argv(row, tree, log, session, read):   # no --mode: auto, held read-onl
 
 def codex_session_file(session):
     hits = list((Path.home() / ".codex" / "sessions").rglob(f"*{session}*.jsonl")) if session else []
+    return hits[0] if hits else None
+
+
+def claude_session_file(session):               # C4: claude -p writes nothing to its streams until it ends; only this file grows
+    hits = list((Path.home() / ".claude" / "projects").glob(f"*/{session}.jsonl"))
     return hits[0] if hits else None
 
 
@@ -665,8 +679,10 @@ def prepare(args, launch):
     cfg = load_config(primary)
     drv = host(args.driver)                      # any-driver B4: before anything is written
     named, args.lane = args.lane, args.lane or cfg.get("reviewer", {}).get("codex_lane", "sol")   # the config's lane when none is named (2026-09-22 review)
-    if args.lane not in (CLI_LANES if launch else tuple(AGENT_OF)) or (args.lane == "neon" and not named):   # Brandon, Q4-A (2026-11-20): Neon runs only with --lane neon, never as the config's default
+    if not named and args.lane not in CLI_LANES[:-1]:   # Brandon, Q4-A (2026-11-20): Neon runs only with --lane neon, never as the config's default
         raise Exit(64, f"lane {args.lane} (from the config's codex_lane) " + ("runs only by name: pass --lane neon" if args.lane == "neon" else "is not a lane"))   # r3, r4: before anything is written, a panel folder included
+    if args.lane in AGENT_OF and launch == (drv[0] == "claude"):   # Q4 A: inside Claude Code the seats stay subagents; outside it the tool runs them on claude -p
+        raise Exit(64, "under Claude Code the opus and fable seats are subagents: round prepare, then dispatch the agent" if launch else f"under {drv[1]} the opus and fable seats run as lanes: round run --lane {args.lane}")
     dm, cli, swap = driver_model(drv[0], args.driver_model), args.lane in CLI_LANES, None
     if cli:                                      # before anything is written
         try:
@@ -702,14 +718,11 @@ def prepare(args, launch):
     log = next((l.strip() for l in lines if re.match(r" {0,3}##\s+(?:\d+\.\s+)?(?:amendment|change ?log|change record|questions from)", l, re.I)), None)   # ## only, anchored at the heading text: a deeper level holds design sections, a later word may name record.json (H-Q4, Fable poll)
     if words > 150 or log:                       # field audit 4 (H9): summaries of 545 to 636 words went to Brandon; appended logs of about 2,290 lines rode in every package
         raise Exit(64, "spec.md: " + (f"its decision summary has {words} words, at most 150" if words > 150 else f"{log} is an appended change log: the history lives in the ledger's amendment lines") + " (templates/spec.md)")
-    if cli:
-        program(row)                             # before anything is written (2026-09-23 last look: a new panel's folder was)
+    if launch:
+        program(row if cli else {"command": CLAUDE})   # before anything is written (2026-09-23 last look: a new panel's folder was)
     warnings = [w for w in (dm[2], cli and swapped) if w] + ([f"--fast applies to codex lanes only: {args.lane} runs on its own tier"] if args.fast and args.lane not in ("astra", "sol") else [])
-    sent = assemble(args.brief, args.kind, args.lane, getattr(args, "resume", None), warnings)   # before any write: a refused brief leaves nothing behind
-    if args.round > (cap := 2 if args.kind in ("design", "diff") else 5):   # review-chain (Brandon, 2026-12-03: "cap all reviews at 2 rounds"): a warning, never a refusal; a pre-review, a panel and a last look keep 5
-        warnings.append(f"{args.lane}'s {args.kind} round {args.round}: past the cap of {cap} rounds of one lane and kind, so it runs only on Brandon's word" + ", as the last look's confirming round or after a gate restart" * (cap == 2) + " (debate; old item 24)")
     stale = folder.exists() and not (folder / "record.json").is_file() and (folder / "pending.json").is_file()
-    if stale and cli:                            # before the number check: an uncollected old-style round named round 1 (Kimi r2); a CLI round may still run
+    if stale and launch:                            # before the number check: an uncollected old-style round named round 1 (Kimi r2); a CLI round may still run
         raise Exit(64, f"{folder} was never collected: run round collect first")
     mine = [r for r in records(fdir) if (r.get("kind"), r.get("lane")) == (args.kind, args.lane)]
     nxt = 1 + max((r["round"] for r in mine if r.get("verdict") in VERDICTS), default=0)
@@ -721,14 +734,17 @@ def prepare(args, launch):
         raise Exit(64, f"{args.lane} ran {old} in its last {args.kind} round and would run {swap[0]} now: run this round with --fresh and the earlier rounds' briefs and replies passed by --file from their own folders (debate, Continuity)")
     if resume and (args.fresh or not mine or last not in (None, resume)):   # before any write (2026-09-23, Q2): the id is checked against the record
         raise Exit(64, f"--resume {resume}: needs an earlier {args.kind} round of {args.lane}, no --fresh, and the agent its newest record names ({last})")
-    if folder.exists():
-        k = dead_rename(folder)                  # field audit 4: a prepared agent round, never dispatched, was hand-edited, renamed or deleted in 4 slices
-        warnings += [f"the uncollected package is now {folder.name}.dead{k}: dispatch the new one, and stop any agent sent the old one"] if stale else []
     session = resume
-    if cli and not args.fresh and mine:          # an agent round resumes only on --resume (design r1, F1)
+    if launch and not args.fresh and mine:       # an agent round resumes only on --resume (design r1, F1)
         session = last
         if not session:
             warnings.append("newest record of this lane has no session id: fresh round")
+    sent = assemble(args.brief, args.kind, args.lane, session if launch and args.lane in AGENT_OF and args.kind in ("lastlook", "design") else resume, warnings)   # before any write: a refused brief leaves nothing behind; a seat's resumed look is the confirming question, with no insert, as a prepared one (templates/brief.md)
+    if args.round > (cap := 2 if args.kind in ("design", "diff") else 5):   # review-chain (Brandon, 2026-12-03: "cap all reviews at 2 rounds"): a warning, never a refusal; a pre-review, a panel and a last look keep 5
+        warnings.append(f"{args.lane}'s {args.kind} round {args.round}: past the cap of {cap} rounds of one lane and kind, so it runs only on Brandon's word" + ", as the last look's confirming round or after a gate restart" * (cap == 2) + " (debate; old item 24)")
+    if folder.exists():
+        k = dead_rename(folder)                  # field audit 4: a prepared agent round, never dispatched, was hand-edited, renamed or deleted in 4 slices
+        warnings += [f"the uncollected package is now {folder.name}.dead{k}: dispatch the new one, and stop any agent sent the old one"] if stale else []
     if session:                                  # no guard: a quote of the tag or of its phrase suppressed it (pre-review F2, Sol diff r1 F3)
         sent = sent.rstrip(b"\n") + b"\n" + CONTINUITY.encode("utf-8")
     if not fdir.is_dir():                        # a new panel, round 1 (feature_dir): the one feature folder the tool makes
@@ -746,16 +762,15 @@ def prepare(args, launch):
              and p.name not in skip | {Path(f).name for f in given}}
     args.file = [str(f) for f in files] + sorted({str(p) for p in loose.values()})   # 2026-10-04 Afterparty ap-13: 27 rounds warned of a named feature-folder file and went without it; each --file by the path checked above (R11)
     warnings += [f"packed {n} from the feature folder as evidence (the brief named it)" for n in loose]
-    if cli:
-        (model, effort), agent = swap, None
+    model, effort, agent = (*swap, None) if cli else agent_seat(args.lane)   # a seat never swaps (Q2c A)
+    if launch:
         subject, w, read = write_package(tree, args, primary, fdir, args.kind, ctx)   # one config read for context.md and the Neon read rules (Sol F3, Astra F3)
         if args.kind == "design":
             shutil.copyfile(tree / ".parsec" / "spec.md", folder / "spec.md")   # the bytes sent and hashed (R6)
     else:
-        model, effort, agent = agent_seat(args.lane)
         subject, w, _ = write_package(folder, args, primary, fdir, args.kind, ctx)
     warnings += w
-    root = tree if cli else folder               # 2026-09-28 audit: gk-9's Sol R1 searched all of KitnDev for a canvas file (617 s)
+    root = tree if launch else folder               # 2026-09-28 audit: gk-9's Sol R1 searched all of KitnDev for a canvas file (617 s)
     warnings += [f"the brief names {n}, which neither the package nor the code root holds: pass it with --file, unless the branch creates it"
                  for n in sorted(named) if n not in loose and Path(n.replace("\\", "/")).name not in {Path(f).name for f in given} | {"reply.md", "record.json", "summaries.md", "pending.json"}   # pre-review F1, Sol diff r1 F2
                  and not any((b / n).exists() for b in (root, root / ".parsec", tree)) and n not in held]
@@ -763,7 +778,7 @@ def prepare(args, launch):
         warnings.append("no --file named like a gate log (gate, check, test or .log in its name): pass the gate log, or the reviewer marks every test claim unverified")
     pending = {"kind": args.kind, "round": args.round, "lane": args.lane, "head": args.head, "base": args.base,
                "start": stamp(), "brief_sha256": sha256(args.brief), "tier": "fast" if args.fast and args.lane in ("astra", "sol") else "default",
-               "model": model, "effort": effort, "agent": agent, "resumed": bool(session), "session": session or (str(uuid.uuid4()) if args.lane == "muse" else None),   # D3: muse takes the tool's own id from round 1
+               "model": model, "effort": effort, "agent": agent, "resumed": bool(session), "session": session or (str(uuid.uuid4()) if args.lane == "muse" or launch and not cli else None),   # D3: muse, and a seat on claude -p (C4), take the tool's own id from round 1
                "subject": subject, "worktree": str(tree), "feature": frel, "driver": drv[0], "driver_model": dm[0], "warnings": warnings}
     write_json(folder / "pending.json", pending)
     for wl in warnings:                          # field audit 4: round run printed them only after the lane had finished
@@ -782,7 +797,7 @@ def prepare(args, launch):
 
 
 def run_round(args, primary, fdir, folder, pending, tree, read):
-    row = dict(lane_row(args.lane), model=pending["model"], effort=pending["effort"])   # lane_model's choice, the alternate included; kimi_argv passes no effort
+    row = dict(lane_row(args.lane), model=pending["model"], effort=pending["effort"]) if args.lane in CLI_LANES else None   # lane_model's choice, the alternate included; kimi_argv passes no effort
     reply, transcript = folder / "reply.md", folder / "transcript.log"
     session = pending["session"]
     if args.lane == "kimi":
@@ -796,6 +811,8 @@ def run_round(args, primary, fdir, folder, pending, tree, read):
         watch = lambda: [transcript, reply, muse_session_file(session)]
     elif args.lane == "neon":
         argv, env, out, err, stdin, watch = neon_argv(row, tree, folder / "agy.log", session, read), child_env(), folder / "agy.json", transcript, None, lambda: [transcript, folder / "agy.json", folder / "agy.log"]
+    elif args.lane in AGENT_OF:                  # C9 refuted: CLAUDECODE inherited is no obstacle, so the child keeps child_env's environment
+        argv, env, out, err, stdin, watch = seat_argv(pending["model"], pending["effort"], session, pending["resumed"], read), child_env(), reply, transcript, folder / "brief.md", lambda: [transcript, reply, claude_session_file(session)]
     else:
         argv = codex_argv(row, "priority" if args.fast else "default", reply.resolve(), session)
         env = child_env()
@@ -889,7 +906,9 @@ def collect(repo, feature, kind, n, lane, degraded=None, close_minor=None, run=N
                 + (f", regraded to Minor: {ids}" if ids else "")
                 + (f", rounds\\{folder.name}\\reply.md" if text.strip() else ", no reply"), warnings)   # 2026-09-25 fld-15: a dead round named the reply its rerun wrote
     sub = "  ".join(f"{k} {v[:6]}" for k, v in pend.get("subject", {}).items())
-    print(f"{pretty_name(lane, kind, n)}\nverdict: {verdict}    " + ("in-session agent" if lane in AGENT_OF else f"cli exit: {run['cli_exit']}    {run['seconds']} s    "
+    agent = lane in AGENT_OF and pend.get("driver", "claude") == "claude"   # a record from before any-driver reads as Claude Code's
+    seat = f"\n\ncli exit {run['cli_exit']} · {run['seconds']} s · {'resumed' if pend.get('resumed') else 'fresh'} session {session}" if lane in AGENT_OF and not agent else ""   # B12: a seat run round's block keeps its CLI line
+    print(f"{pretty_name(lane, kind, n)}\nverdict: {verdict}    " + ("in-session agent" if agent else f"cli exit: {run['cli_exit']}    {run['seconds']} s    "
           f"{'resumed' if pend.get('resumed') else 'fresh'} session {session}    tier {tier}") + (f"\ndegraded: {degraded}" if degraded else ""))
     print(f"repo:    {primary}    head {pend.get('head')}\nreply:   {reply}" + (f"\nsubject: {sub}" if sub else ""))
     for w in warnings[said:]:
@@ -907,8 +926,8 @@ def collect(repo, feature, kind, n, lane, degraded=None, close_minor=None, run=N
         pf.unlink(missing_ok=True)
     except OSError as e:                         # pre-review F3: past the record, a read error must not cost the block
         print(f"warning: the pre-flight line was not read: {e}")
-    block = (f"### {MARKERS.get(verdict, '⚪')} {pretty_name(lane, kind, n)}: {verdict} ({took} min{' since prepare' * (lane in AGENT_OF and ran_ms is None)}, {'resumed' if pend.get('resumed') else 'fresh'})"
-             + ("\n\nCritical {} · Important {} · Minor {}".format(*after) + (f" (regraded to Minor, no Trigger line: {ids})" if ids else "") if counts else "") + pre + "".join(f"\n\n{b}" for b in bullets))
+    block = (f"### {MARKERS.get(verdict, '⚪')} {pretty_name(lane, kind, n)}: {verdict} ({took} min{' since prepare' * (agent and ran_ms is None)}, {'resumed' if pend.get('resumed') else 'fresh'})"
+             + ("\n\nCritical {} · Important {} · Minor {}".format(*after) + (f" (regraded to Minor, no Trigger line: {ids})" if ids else "") if counts else "") + seat + pre + "".join(f"\n\n{b}" for b in bullets))
     try:                                         # 2026-09-28 audit: 68 of 153 blocks posted and none reached a delegator; the finish report carries this file
         with open(fdir / "summaries.md", "a", encoding="utf-8", newline="\n") as f:
             f.write(block.replace(PENDING, "").rstrip() + "\n\n")   # pre-review F4: the answers are in chat, never a stale "pending"
@@ -1114,7 +1133,11 @@ def preflight(args):
     elif args.lane in AGENT_OF:
         model, effort, agent = agent_seat(args.lane)
         lines.append(f"- **Agent:** {agent}, model {model}, effort {effort} (agent file)")
-        if os.environ.get("CLAUDE_CODE_ENTRYPOINT") == "claude-desktop" and Path(git(["rev-parse", "--show-toplevel"], os.getcwd()).stdout.strip() or ".").resolve() in [p.resolve() for p in worktree_list(primary)[1:]] and resolve_under(primary, cfg["docs_root"]).is_relative_to(primary.resolve()):   # 2026-10-17 KitnUI: the desktop app's worktree guard denied reviewer-opus its reply.md; only a desktop session (Sol diff r1 F1) whose own folder, never --repo, is a worktree (r2 F1)
+        if drv and drv[0] != "claude":           # B15: the tool starts claude -p itself; never a fail for want of the driver's model
+            code, ver = probe(CLAUDE + ["--version"], env=child_env())
+            fail += [] if code == 0 else [f"claude: {ver}"]
+            lines.append(f"- **CLI:** {ver}")
+        if drv and drv[0] == "claude" and os.environ.get("CLAUDE_CODE_ENTRYPOINT") == "claude-desktop" and Path(git(["rev-parse", "--show-toplevel"], os.getcwd()).stdout.strip() or ".").resolve() in [p.resolve() for p in worktree_list(primary)[1:]] and resolve_under(primary, cfg["docs_root"]).is_relative_to(primary.resolve()):   # 2026-10-17 KitnUI: the desktop app's worktree guard denied reviewer-opus its reply.md; only a desktop session (Sol diff r1 F1) whose own folder, never --repo, is a worktree (r2 F1); an agy started from its terminal inherits the variable, and outside Claude Code the tool writes reply.md
             fail.append("the docs root is in the primary checkout and this session runs in a worktree, where the desktop app's file tools may not write: move docs_root outside the repo (setup)")
     else:
         raise Exit(64, f"lane {args.lane} is not a lane or a seat")   # 2026-09-22 review: a typo raised KeyError
@@ -1220,7 +1243,7 @@ def parser():
         q.add_argument("--feature", required=True, help="feature folder under the docs root")
         q.add_argument("--kind", required=True, choices=KINDS)
         q.add_argument("--round", required=True, type=int)
-        q.add_argument("--lane", required=name == "prepare", choices=CLI_LANES if name == "run" else tuple(AGENT_OF), help="run: default the config's codex_lane")   # 2026-09-22 r2 (Sol): prepare without --lane packaged a codex round
+        q.add_argument("--lane", required=name == "prepare", choices=CLI_LANES + tuple(AGENT_OF) if name == "run" else tuple(AGENT_OF), help="run: default the config's codex_lane; opus and fable outside Claude Code")   # 2026-09-22 r2 (Sol): prepare without --lane packaged a codex round
         q.add_argument("--brief", required=True, help="written with a file tool; copied byte for byte")
         q.add_argument("--head", help="required except for a panel, which takes the primary's HEAD")
         q.add_argument("--base", help="prereview, diff, lastlook")
