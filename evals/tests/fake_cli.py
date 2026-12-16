@@ -23,13 +23,24 @@ if env.get("FAKE_STDIN_COPY"):
 if env.get("FAKE_CHILD_PID_FILE"):                       # a grandchild that must die with the fake
     child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(600)"])
     Path(env["FAKE_CHILD_PID_FILE"]).write_text(str(child.pid))
+if argv[:1] == ["app-server"] and env.get("FAKE_RPC"):   # codex app-server for the doctor's hook trust: FAKE_RPC maps a method to its answers in turn (the last again once used up); null withholds one
+    answers, used = json.loads(Path(env["FAKE_RPC"]).read_text(encoding="utf-8")), {}
+    for line in sys.stdin:
+        m = json.loads(line)
+        with open(env["FAKE_LOG"], "a", encoding="utf-8") as f:
+            f.write(json.dumps(["rpc", m.get("method"), m.get("params")]) + "\n")
+        if "id" in m:
+            got = answers.get(m["method"], [{"result": {}}]); used[m["method"]] = used.get(m["method"], -1) + 1
+            if (a := got[min(used[m["method"]], len(got) - 1)]) is not None:
+                print(json.dumps(dict(a, id=m["id"])), flush=True)
+    sys.exit(0)
 if argv[:1] == ["app-server"]:                           # codex app-server: one quota answer, then it stays open
     print(Path(env["FAKE_QUOTA"]).read_text(encoding="utf-8") if env.get("FAKE_QUOTA") else json.dumps({"id": 2, "result": {"rateLimits": {"primary": {"usedPercent": int(env.get("FAKE_USED", "40")), "windowDurationMins": 300}}}}), flush=True)   # FAKE_QUOTA: a file whose text is the answer line
     time.sleep(600)
 if env.get("FAKE_WRITE"):                                # a reviewer that writes into the tree
     Path(env["FAKE_WRITE"]).write_bytes(b"written by the reviewer\n")   # bytes: write_text made CRLF on Windows (2026-09-22 review)
 if env.get("FAKE_DELETE"):                               # an author that deletes a file
-    Path(env["FAKE_DELETE"]).unlink()
+    Path(env["FAKE_DELETE"]).unlink(missing_ok=True)
 if env.get("FAKE_SESSION") and (sid := next((argv[i + 1] for i, a in enumerate(argv) if a in ("--session-id", "--resume")), None)):   # claude's session file, which the author command reads for its Write and Edit calls
     (f := Path.home() / ".claude" / "projects" / "fake" / f"{sid}.jsonl").parent.mkdir(parents=True, exist_ok=True)
     with open(f, "a", encoding="utf-8") as out:

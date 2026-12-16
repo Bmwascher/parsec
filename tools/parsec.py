@@ -7,7 +7,7 @@ No shell parses a prompt: every CLI starts from an argument list, the brief reac
 codex on standard input as bytes, and the tool finds lanes.toml and lanes/ from __file__.
 Every dated comment names the failure the line prevents; the design is step 4 of the
 rethink notes (2026-09-22)."""
-import argparse, contextlib, datetime as dt, hashlib, json, os, re, shutil, sqlite3, subprocess, sys, threading, time, tomllib, urllib.request, uuid
+import argparse, contextlib, datetime as dt, hashlib, json, os, queue, re, shutil, sqlite3, subprocess, sys, threading, time, tomllib, urllib.request, uuid
 from pathlib import Path
 
 PLUGIN = Path(__file__).resolve().parent.parent
@@ -21,6 +21,10 @@ KINDS = ("design", "prereview", "diff", "lastlook", "panel")
 CLI_LANES = ("astra", "sol", "kimi", "muse", "neon")
 AGENT_OF = {"opus": "reviewer-opus", "fable": "reviewer-fable"}
 HOSTS = {"claude": ("Claude Code", "CLAUDECODE"), "codex": ("Codex", "CODEX_THREAD_ID"), "agy": ("Antigravity", "ANTIGRAVITY_AGENT")}   # the driving host's marker in the commands it runs (2026-12-15, evidence/host-probe); never CODEX_CI, which codex exec alone may set
+PARSEC_SOURCE = "https://github.com/Bmwascher/parsec"   # part two C5: every host installs from it (Codex's record names it as source); a test points it at the fixture repository
+HOST_UPDATES = {"claude": (["plugin", "marketplace", "update", "parsec"], ["plugin", "update", "parsec@parsec"]), "codex": (["plugin", "marketplace", "upgrade", "parsec"],),
+                "agy": (["plugin", "install", PARSEC_SOURCE],)}   # C5: agy refuses parsec@<url>; C10 (each runs with no prompt) is owed at the release
+RPC_SECONDS = 15                                 # codex_trust's one deadline; a test overrides it
 MARKERS = {"FIX": "🔴", "PASS": "🟢", "ESCALATE": "🟡", "BLIND": "🟡"}   # the debate skill's summary shape; NONE and WROTE-FILES are white
 VERDICTS = ("PASS", "FIX", "ESCALATE", "BLIND")
 SHELL_READS = "you may run read-only commands that read the tree or its history (git show, git log, git grep; rg is not on this sandbox's PATH); never a build, a test, a write or a fetch"   # 2026-09-23 audit: a driver's command ban cost a Sol round; 2026-09-28 audit: "not installed" was raised as a finding four times
@@ -219,9 +223,24 @@ def installed_entry():
     return None, {}
 
 
+def host_install(key):
+    """(version, commit, folder) of parsec in Codex's or Antigravity's install, or None for a missing or malformed record (part two C5; 2026-09-23, Astra)."""
+    try:
+        if key == "codex":                       # one folder per version; vkey, as text order puts 0.1.9 after 0.1.66
+            folder = max((p for p in (Path.home() / ".codex" / "plugins" / "cache" / "parsec" / "parsec").iterdir() if p.is_dir() and re.fullmatch(VERSION, p.name)), key=lambda p: vkey(p.name))
+            return folder.name, str(read_json(folder / ".codex-marketplace-install.json")["revision"]), folder
+        folder = Path.home() / ".gemini" / "config" / "plugins" / "parsec"   # a git clone whose plugin.json names no commit (C5)
+        r = git(["rev-parse", "HEAD"], folder) if (folder / ".git").exists() else None   # never a parent folder's repository
+        return str(read_json(folder / "plugin.json")["version"]), r.stdout.strip() if r and not r.returncode else "", folder
+    except Exception:
+        return None
+
+
 def behind():
     """2026-09-23: three phase sessions ran 0.1.6 for hours after 0.1.7 was installed; a skill names the path it loaded."""
     try:
+        if any(PLUGIN.resolve().is_relative_to(Path.home().joinpath(*w).resolve()) for w in ((".codex", "plugins"), (".gemini", "config", "plugins"))):
+            return None                          # part two B21: another host's copy is compared with its own record by the doctor, never with Claude Code's
         entry = installed_entry()[1]
         mine, inst = read_json(PLUGIN / ".claude-plugin" / "plugin.json")["version"], entry.get("version")
         return (f"this tool is parsec {mine}, but {inst} is installed: this session's skills and templates stay at {mine} until a new session, "   # 2026-09-25 audit: a re-invoked skill kept its old path (fld-7, fld-13)
@@ -1167,6 +1186,50 @@ def codex_quota(cmd):
     return out
 
 
+def codex_trust(cmd, write):
+    """parsec's Codex hook entries (codex app-server hooks/list) and, with write, trust for each one not trusted (config/batchWrite), then the list again;
+    (statuses, None) or (None, why). Only parsec's own entries from the folder Codex's record names (Brandon, Q-T B; C1)."""
+    p, lines, end = None, queue.Queue(), time.monotonic() + RPC_SECONDS
+    def ask(i, method, params):
+        p.stdin.write((json.dumps({"id": i, "method": method, "params": params}) + "\n").encode("utf-8")); p.stdin.flush()
+        while (left := end - time.monotonic()) > 0:
+            try:
+                m = json.loads(lines.get(timeout=left))
+            except queue.Empty:
+                break
+            except ValueError:
+                continue
+            if isinstance(m, dict) and m.get("id") == i:
+                if "error" in m or not isinstance(m.get("result"), dict):
+                    raise Exit(1, f"{method} answered an error")
+                return m["result"]
+        raise Exit(1, f"no answer to {method} in {RPC_SECONDS} s")
+    def mine(res):
+        if not (rec := host_install("codex")):
+            raise Exit(1, "no parsec record in Codex")
+        root = os.path.normcase(os.path.realpath(rec[2])) + os.sep
+        return list({h["key"]: h for d in res.get("data") or [] for h in d.get("hooks") or [] if h.get("pluginId") == "parsec@parsec" and str(h.get("key")).startswith("parsec@parsec:hooks/hooks.json:")
+                     and os.path.normcase(os.path.realpath(str(h.get("sourcePath")))).startswith(root)}.values())
+    try:
+        p = subprocess.Popen([shutil.which(cmd[0]), *cmd[1:], "app-server", "--stdio"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=child_env(), creationflags=NO_WINDOW)
+        threading.Thread(target=lambda: [lines.put(l) for l in iter(lambda: p.stdout.readline((1 << 20) + 1), b"") if len(l) <= 1 << 20], daemon=True).start()   # a line over 1 MiB is no answer, as codex_quota reads
+        ask(1, "initialize", {"clientInfo": {"name": "parsec-doctor", "version": "0"}, "capabilities": {"experimentalApi": True}})
+        p.stdin.write(b'{"method": "initialized"}\n'); p.stdin.flush()
+        if not (hooks := mine(ask(2, "hooks/list", {"cwds": [os.getcwd()]}))):
+            return None, "no parsec entry"
+        if write and (todo := [h for h in hooks if h.get("trustStatus") != "trusted"]):   # the two halves of currentHash, as Codex's hooks screen writes them (C1)
+            ask(3, "config/batchWrite", {"edits": [{"keyPath": f"hooks.state.{json.dumps(h['key'])}.{k}", "mergeStrategy": "upsert", "value": v} for h in todo for k, v in zip(("trusted_hash", "trusted_content_hash"), h["currentHash"].split("/", 1))]})
+            hooks = mine(ask(4, "hooks/list", {"cwds": [os.getcwd()]}))
+        return [str(h.get("trustStatus")) for h in hooks], None
+    except Exit as e:
+        return None, str(e)
+    except Exception as e:                       # a codex that cannot start, a broken pipe, an answer of another shape: not read, never a crash
+        return None, f"{type(e).__name__}: {e}"[:160]
+    finally:
+        if p:
+            kill_tree(p)
+
+
 def agy_quota(cmd):
     """The free quota read (agy usage --json, agy 1.5.22 or later; 2026-12-02 P1, P2: no conversation, no workspace hook), information only: never fails a pre-flight."""
     try:                                         # Q5-A (Brandon, 2026-10-17): a quota read that cannot start reads unavailable, never a crash (Sol design r1 F3 of 0.1.59)
@@ -1288,14 +1351,30 @@ def doctor(args):
     known = Path.home() / ".claude" / "plugins" / "known_marketplaces.json"   # 2026-09-23: the cached copy is no git checkout, so /parsec:doctor always said STALE
     try:
         src = Path(read_json(known)[mkt]["installLocation"])
-    except Exception:                            # no marketplace record, or a malformed one: the plugin folder (2026-09-23 pre-review)
-        src = PLUGIN
-    head = git(["rev-parse", "HEAD"], src if src.is_dir() else PLUGIN).stdout.strip() or "unknown"
+        head = git(["rev-parse", "HEAD"], src).stdout.strip() if src.is_dir() else ""
+    except Exception:                            # no marketplace record, or a malformed one (2026-09-23 pre-review)
+        head = ""
+    if not head:                                 # part two B18: the source's head, never PLUGIN's, which is Codex's or Antigravity's own clone when the doctor runs there
+        code, line = probe(["git", "ls-remote", PARSEC_SOURCE, "HEAD"], env=child_env())
+        head = line.split()[0] if code == 0 and re.fullmatch(r"[0-9a-f]{40}\tHEAD", line) else None   # None: offline, a timeout, no such source
+    def install(ver, sha, fix):                  # old item 65; 2026-09-22 17:16
+        return (f"- {'🟢' if sha == head else '🔴' if head else '⚪'} **plugin install:** {ver} at {sha[:8]}: "
+                + ("ok" if sha == head else f"STALE (repo head {head[:8]}; {fix})" if head else "not compared (repo head unknown)"))   # unknown: neither red nor amber, and no update hint
     sha = entry.get("gitCommitSha") if isinstance(entry.get("gitCommitSha"), str) else ""   # a null commit crashed the doctor (2026-09-23, Astra r2)
-    ok = sha == head
-    out = ["**Claude Code**", f"- {'🟢' if ok else '🔴'} **plugin install:** " + (f"{entry.get('version')} at {sha[:8]}: " + ("ok" if ok else f"STALE (repo head {head[:8]}; the cache is keyed by version: bump it, then claude plugin update)") if entry else "not installed")]   # old item 65; 2026-09-22 17:16
+    out = ["**Claude Code**", install(entry.get("version"), sha, "the cache is keyed by version: bump it, then claude plugin update") if entry else "- 🔴 **plugin install:** not installed"]
     code, ver = probe(CLAUDE + ["--version"], env=child_env())
-    out += [f"- {'🟢' if code == 0 else '🔴'} **Claude Code:** {ver}" + freshness(code == 0, ver, CLAUDE_LATEST), f"- {conf}", "", "**Lane CLIs**"]   # two groups (Brandon, 2026-10-17: "Q1-A Lane CLIs")
+    out += [f"- {'🟢' if code == 0 else '🔴'} **Claude Code:** {ver}" + freshness(code == 0, ver, CLAUDE_LATEST), f"- {conf}"]
+    hosts = {k: rec for k in ("codex", "agy") if (rec := host_install(k))}
+    ccmd, acmd = rows.get("sol", {}).get("command", ["codex"]), rows.get("neon", {}).get("command", ["agy"])   # read once, before any refresh replaces PLUGIN's lanes.toml (C10, C15)
+    for k, cli in (("codex", ccmd), ("agy", acmd)):
+        if k in hosts:
+            code, ver = probe(cli + ["--version"], env=child_env())
+            out += ["", f"**{HOSTS[k][0]}**", install(hosts[k][0], hosts[k][1], "doctor --update refreshes it"), f"- {'🟢' if code == 0 else '🔴'} **{HOSTS[k][0]} CLI:** {ver}"]
+            if k == "codex":
+                st, why = codex_trust(ccmd, False)
+                out.append(f"- 🟢 **hook trust:** trusted ({len(st)} parsec entries)" if st and set(st) == {"trusted"} else f"- 🔴 **hook trust:** not read ({why})" if why
+                           else f"- 🔴 **hook trust:** {', '.join(f'{st.count(x)} {x}' for x in sorted(set(st), key=lambda x: (-st.count(x), x)))}: parsec's hooks do not run in Codex until doctor --update re-trusts them")
+    out += ["", "**Lane CLIs**"]                 # two groups (Brandon, 2026-10-17: "Q1-A Lane CLIs")
     groups = {}                                  # one row per CLI (Brandon, 2026-10-17): its lanes share the command the row runs and the update its amber line points to
     for name, row in rows.items(): groups.setdefault((tuple(row["command"]), tuple(row.get("update") or [name])), []).append(name)
     for names in groups.values():
@@ -1312,13 +1391,25 @@ def doctor(args):
     out += ["", "**Worktrees**", *trees] if trees else []
     print(f"### {'🔴' if any('🔴' in l for l in out) else '🟡' if any('🟡' in l for l in out) else '🟢'} parsec doctor\n\n" + "\n".join(out))   # Markdown, posted as is (Brandon, 2026-09-23)
     if any("🟡" in l for l in out) and not args.update:
-        print("\nnext: run /parsec:doctor update: a CLI above is behind its latest release")
+        print("\nnext: run the doctor's update (`/parsec:doctor update` in Claude Code, `doctor --update` elsewhere): a CLI above is behind its latest release")
     if args.update:
         print("\nwarning: a debate may be open in another chat; its lane's update lands mid-debate\n")
-        code, msg = probe(CLAUDE + ["update"], timeout=600)
+        code, msg = probe(CLAUDE + ["update"], timeout=600, env=child_env())   # part two B19: no stray key reaches an update either
         print(f"- **update Claude Code:** exit {code}, {msg}")
+        for k, cli in (("claude", CLAUDE), ("codex", ccmd), ("agy", acmd)):
+            if k == "claude" and entry or k in hosts:
+                for tail in HOST_UPDATES[k]:
+                    code, msg = probe(cli + tail, timeout=600, env=child_env())
+                    print(f"- **update {HOSTS[k][0]} plugin:** exit {code}, {msg}")
+            if k == "codex" and k in hosts:      # Brandon, Q-T B: an upgrade drops Codex's trust in parsec's hooks (C1)
+                st, why = codex_trust(ccmd, True) if code == 0 else (None, None)
+                print("- **trust Codex hooks:** " + ("skipped, the refresh failed" if code != 0 else f"{len(st)} parsec entries trusted" if st and set(st) == {"trusted"}
+                      else f"failed ({why or ', '.join(st)}): trust parsec's hooks in Codex's hooks screen"))
+                if code == 0 and PLUGIN.resolve().is_relative_to((Path.home() / ".codex" / "plugins").resolve()) and (now_at := host_install("codex")) and now_at[2].resolve() != PLUGIN.resolve():
+                    print("- **Codex session:** this session's parsec folder was replaced: start a new Codex session before the next parsec command")   # K1: behind() prints nothing under Codex
+        lane_env = {k: v for k, v in child_env().items() if k != "MUSE_NO_AUTO_UPDATE"} | {"MUSE_SYNC_UPDATE": "1"}   # 2026-10-12: the update alone gets MUSE_SYNC_UPDATE, never with MUSE_NO_AUTO_UPDATE
         for upd, name in {tuple(r["update"]): ", ".join(m for m, s in rows.items() if s.get("update") == r["update"]) for r in rows.values() if r.get("update")}.items():   # one update per CLI, every lane named (2026-09-22 review, r3)
-            code, msg = probe(list(upd), timeout=600, env=dict(os.environ, AGY_CLI_DISABLE_AUTO_UPDATE="true", MUSE_SYNC_UPDATE="1"))   # 2026-10-12: muse has no update subcommand; its launcher updates in the foreground
+            code, msg = probe(list(upd), timeout=600, env=lane_env)   # 2026-10-12: muse has no update subcommand; its launcher updates in the foreground
             print(f"- **update {name}:** exit {code}, {msg}")
     return 64 if conf.startswith("🔴") else 0
 

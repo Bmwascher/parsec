@@ -65,6 +65,8 @@ def env(tmp_path, monkeypatch):
     monkeypatch.setattr(parsec, "CLAUDE", [sys.executable, str(FAKE)])   # never the real claude, whose update would install
     monkeypatch.setattr(parsec, "CLAUDE_LATEST", None, raising=False)    # no lookup for Claude Code; raising=False lets the new doctor test run red on the base tool, and test_doctor_stale_install's exact Claude Code row catches a renamed constant
     monkeypatch.setattr(parsec, "POLL_SECONDS", 0.05)
+    monkeypatch.setattr(parsec, "PARSEC_SOURCE", str(repo), raising=False)   # part two B18: every doctor test stays offline
+    monkeypatch.setattr(parsec, "RPC_SECONDS", 2, raising=False)
     log = tmp_path / "calls.jsonl"
     monkeypatch.setenv("FAKE_LOG", str(log))
     monkeypatch.setenv("FAKE_STDOUT", "OpenAI Codex v9.9.9\n--------\nsession id: 01a0c9a2-0000-4000-8000-000000000001\n--------\n")
@@ -592,7 +594,8 @@ def test_doctor_stale_install(env):
     e.mp.setattr(parsec, "PLUGIN", e.tmp / "cache-copy")
     assert "🟢 **plugin install:** 0.1.0 at " in run(e, "doctor")[1]
     plug.joinpath("known_marketplaces.json").write_text("[]", encoding="utf-8")
-    assert "repo head unknown" in run(e, "doctor")[1]               # a malformed marketplace file falls back, never a traceback
+    assert "🟢 **plugin install:** 0.1.0 at " in run(e, "doctor")[1]   # a malformed marketplace file falls back to the source's head (part two B18), never a traceback
+    e.mp.setattr(parsec, "PARSEC_SOURCE", str(e.tmp / "nowhere")); assert f"\n- ⚪ **plugin install:** 0.1.0 at {e.head[:8]}: not compared (repo head unknown)\n" in (r := run(e, "doctor"))[1] and "STALE" not in r[1]; e.mp.setattr(parsec, "PARSEC_SOURCE", str(e.repo))
     inst([])
     assert run(e, "doctor")[0] == 0                                 # 2026-09-23 pre-review: an empty entry crashed every command
     plug.joinpath("installed_plugins.json").write_text("[]", encoding="utf-8")
@@ -621,14 +624,14 @@ def test_doctor_stale_install(env):
     code, out = run(e, "doctor", "--update")
     assert code == 0 and [c for c in e.calls() if c[:1] == ["update"]] == [["update"], ["update"], ["update", "agy"], ["update", "muse"]]   # 2026-09-22 review: codex updated twice; Claude Code first
     dump = json.loads((e.tmp / "env.json").read_text(encoding="utf-8"))
-    assert dump["AGY_CLI_DISABLE_AUTO_UPDATE"] == "true" and dump["MUSE_SYNC_UPDATE"] == "1" and "- **update Claude Code:** exit 0" in out   # 2026-10-12: muse has no update subcommand; its launcher updates in the foreground
+    assert dump["AGY_CLI_DISABLE_AUTO_UPDATE"] == "true" and dump["MUSE_SYNC_UPDATE"] == "1" and "MUSE_NO_AUTO_UPDATE" not in dump and dump["PARSEC_LANE"] == "1" and "- **update Claude Code:** exit 0" in out   # 2026-10-12: muse has no update subcommand; its launcher updates in the foreground
     k = len(e.calls()); assert run(e, "doctor", "--update", "--driver", "codex", "--driver-model", "x") == (code, out) and [c for c in e.calls()[k:] if c[:1] == ["update"]] == [["update"], ["update"], ["update", "agy"], ["update", "muse"]]   # any-driver B5: the table and --update ignore both overrides (S4)
     e.mp.setattr(parsec, "CLAUDE", ["parsec-no-such-claude"])        # Brandon, 2026-10-16: "it should check and update the Claude code cli"
     assert "\n- 🔴 **Claude Code:** parsec-no-such-claude not found on PATH\n" in run(e, "doctor")[1]
     (e.home / ".config" / "muse").mkdir(parents=True); (e.home / ".config" / "muse" / "auth.json").write_text("{}", encoding="utf-8"); (e.wt / "t1").mkdir()
     e.mp.setattr(parsec, "CLAUDE_LATEST", new.as_uri())                # a red row makes no lookup, so its row gets no tail
     out = run(e, "doctor")[1]                                       # 2026-10-17: one row per CLI (Brandon); a CLI behind its latest release read green
-    assert "\n- 🟢 codex-cli 0.159.2, Logged in using ChatGPT: astra (a, high), sol (s, high)\n  - 🟡 behind: 0.159.2 installed, 0.163.0 is out\n" in out and "\n- 🟢 codex-cli 0.159.2, login in the first run's log: neon (g, high) · latest unknown\n" in out and "\n- 🟢 codex-cli 0.159.2, auth.json present: muse (m, high) · latest unknown\n" in out and "\n- 🔴 **Claude Code:** parsec-no-such-claude not found on PATH\n- 🟢 **config:** ok\n\n**Lane CLIs**\n" in out and "\n\nnext: run /parsec:doctor update: a CLI above is behind its latest release\nstale: this tool is parsec 0.0.9" in out, out
+    assert "\n- 🟢 codex-cli 0.159.2, Logged in using ChatGPT: astra (a, high), sol (s, high)\n  - 🟡 behind: 0.159.2 installed, 0.163.0 is out\n" in out and "\n- 🟢 codex-cli 0.159.2, login in the first run's log: neon (g, high) · latest unknown\n" in out and "\n- 🟢 codex-cli 0.159.2, auth.json present: muse (m, high) · latest unknown\n" in out and "\n- 🔴 **Claude Code:** parsec-no-such-claude not found on PATH\n- 🟢 **config:** ok\n\n**Lane CLIs**\n" in out and "\n\nnext: run the doctor's update (`/parsec:doctor update` in Claude Code, `doctor --update` elsewhere): a CLI above is behind its latest release\nstale: this tool is parsec 0.0.9" in out, out
     (same := e.tmp / "same.json").write_text('{"version": "0.159.2-R2"}', encoding="utf-8")   # current: only a build suffix differs, as a muse -R release
     e.mp.setattr(parsec, "CLAUDE", [sys.executable, str(FAKE)]); e.mp.setattr(parsec, "CLAUDE_LATEST", same.as_uri())
     out = run(e, "doctor")[1]
@@ -641,6 +644,59 @@ def test_doctor_stale_install(env):
     look = lambda ver, body, after="": (e.mp.setenv("FAKE_VERSION", ver), (e.tmp / "l.txt").write_text(body, encoding="utf-8"), (e.tmp / "lanes.toml").write_text(f'[neon]\nmodel = "g"\neffort = "high"\ncommand = {cmd}\nlatest = "{(e.tmp / "l.txt").as_uri()}"\nlatest_after = "{after}"\n', encoding="utf-8"), run(e, "doctor")[1].split("neon (g, high)", 1)[1])[3]   # the text after the one lane row
     assert [look("0.164.0-alpha.2", "0.164.0").startswith("\n  - 🟡 behind: 0.164.0-alpha.2 installed, 0.164.0 is out\n"), look("2.2", "2.2.0").startswith("\n\n**Worktrees**\n"), look("1.2.3+b", "1.2.4").startswith("\n  - 🟡 behind: 1.2.3+b installed, 1.2.4 is out\n")] == [True, True, True]   # item 2, Q2-A (Brandon, 2026-10-17): a pre-release read current, and 2.2 read behind 2.2.0; Sol design r1 F4 of 0.1.40: the installed version printed whole
     assert [look("1.2.16", "Antigravity CLI auto updater is running! Stable Version: 1.4.2. Rolled out to 100%", "Stable Version: ").startswith("\n  - 🟡 behind: 1.2.16 installed, 1.4.2 is out\n"), look("1.2.16", "9.9.9", "Stable Version: ").startswith(" · latest unknown\n")] == [True, True]   # item 1 (Brandon, 2026-10-17): agy's banner as probe C1 read it; a lane with latest_after never falls back to a bare version
+
+
+def test_doctor_every_host(env):                     # any-driver part two B18 to B21
+    e, cmd = env, json.dumps([sys.executable, str(FAKE)])
+    (lanes := e.tmp / "plug" / "lanes.toml").parent.mkdir(); e.mp.setattr(parsec, "LANES_FILE", lanes)
+    lanes.write_text("".join(f'[{n}]\nmodel = "m"\neffort = "high"\ncommand = {cmd}\nupdate = {json.dumps([sys.executable, str(FAKE), "update", u])}\n' for n, u in (("astra", "codex"), ("sol", "codex"), ("neon", "agy"))), encoding="utf-8")
+    (plug := e.home / ".claude" / "plugins").mkdir(parents=True); (plug / "installed_plugins.json").write_text(json.dumps({"plugins": {"parsec@parsec": [{"version": "0.1.0", "gitCommitSha": e.head}]}}), encoding="utf-8")
+    cx, ag = e.home / ".codex" / "plugins" / "cache" / "parsec" / "parsec", e.home / ".gemini" / "config" / "plugins" / "parsec"
+    def codex(ver, rev):
+        (d := cx / ver).mkdir(parents=True, exist_ok=True); (d / ".codex-marketplace-install.json").write_text(json.dumps({"source_type": "git", "source": "x", "revision": rev}) if rev else "not json", encoding="utf-8"); return d
+    def rpc(listing, write=({"result": {"status": "ok"}},)):  # each hooks/list answer: three parsec statuses (or None, withheld), plus entries the trust must never touch
+        hk = lambda key, st, src, plugin="parsec@parsec": {"key": key, "pluginId": plugin, "sourcePath": str(src / "hooks" / "hooks.json"), "currentHash": f"sha256:h-{key.replace('/', '_')}/sha256:c", "trustStatus": st}
+        ans = [None if sts is None else {"result": {"data": [{"cwd": "c", "hooks": [hk(f"parsec@parsec:hooks/hooks.json:{ev}:0:0", st, cx / "0.1.66") for ev, st in zip(("stop", "session_start", "pre_tool_use"), sts)]
+               + [hk("hookprobe@m:hooks/hooks.json:stop:0:0", "modified", cx / "0.1.66", "hookprobe@m"), hk("parsec@parsec:hooks/hooks.json:stop:9:0", "modified", e.tmp)]}]}} for sts in listing]
+        (f := e.tmp / "rpc.json").write_text(json.dumps({"hooks/list": ans, "config/batchWrite": list(write)}), encoding="utf-8"); e.mp.setenv("FAKE_RPC", str(f))
+    group = lambda out, name: out.split(f"**{name}**\n", 1)[1].split("\n\n", 1)[0] if f"**{name}**\n" in out else None
+    assert (r := run(e, "doctor"))[0] == 0 and group(r[1], "Codex") is None and group(r[1], "Antigravity") is None and "**Claude Code**" in r[1]
+    codex("0.1.66", None); assert (r := run(e, "doctor"))[0] == 0 and group(r[1], "Codex") is None   # a malformed record gives no group
+    codex("0.1.9", "0" * 40); codex("0.1.66", e.head); rpc([("trusted",) * 3])
+    assert group(r := run(e, "doctor")[1], "Codex") == f"- 🟢 **plugin install:** 0.1.66 at {e.head[:8]}: ok\n- 🟢 **Codex CLI:** fake-cli 1.0\n- 🟢 **hook trust:** trusted (3 parsec entries)" and r.startswith("### 🟢"), r   # 0.1.66, not 0.1.9, by version order
+    rpc([("modified", "modified", "trusted")]); assert "- 🔴 **hook trust:** 2 modified, 1 trusted: parsec's hooks do not run in Codex until doctor --update re-trusts them" in (r := run(e, "doctor")[1]) and r.startswith("### 🔴"), r
+    rpc([None]); assert "- 🔴 **hook trust:** not read (no answer to hooks/list in 2 s)" in run(e, "doctor")[1]
+    rpc([("trusted",) * 3]); codex("0.1.66", "1" * 40); assert f"- 🔴 **plugin install:** 0.1.66 at 11111111: STALE (repo head {e.head[:8]}; doctor --update refreshes it)" in run(e, "doctor")[1]; codex("0.1.66", e.head)
+    git("clone", "-q", str(e.repo), str(ag), cwd=e.tmp); (ag / "plugin.json").write_text('{"version": "0.1.66"}', encoding="utf-8")
+    assert group(run(e, "doctor")[1], "Antigravity") == f"- 🟢 **plugin install:** 0.1.66 at {e.head[:8]}: ok\n- 🟢 **Antigravity CLI:** fake-cli 1.0"
+    git("checkout", "-q", e.base, cwd=ag); e.mp.setattr(parsec, "PLUGIN", ag)   # no marketplace record: the source's head, never PLUGIN's own (an Antigravity clone behind it)
+    assert f"0.1.66 at {e.base[:8]}: STALE (repo head {e.head[:8]}; " in group(r := run(e, "doctor")[1], "Antigravity") and f"0.1.66 at {e.head[:8]}: ok" in group(r, "Codex"), r
+    e.mp.setattr(parsec, "PARSEC_SOURCE", str(e.tmp / "nowhere")); r = run(e, "doctor")[1]
+    assert r.startswith("### 🟢") and "next: run" not in r and all(f": not compared (repo head unknown)" in group(r, g).splitlines()[0] and "⚪" in group(r, g) for g in ("Claude Code", "Codex", "Antigravity")), r
+    e.mp.setattr(parsec, "PARSEC_SOURCE", str(e.repo)); (ag / ".git").rename(ag / "git-moved"); assert "0.1.66 at : STALE" in group(run(e, "doctor")[1], "Antigravity"); (ag / "git-moved").rename(ag / ".git")
+    e.mp.setattr(parsec, "PLUGIN", REPO)
+    for k in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "GEMINI_API_KEY", "META_API_KEY", "CODEX_HOME"): e.mp.setenv(k, "x")
+    e.mp.setenv("FAKE_ENV_LOG", str(envlog := e.tmp / "env.jsonl")); rpc([("modified", "modified", "trusted"), ("trusted",) * 3]); n = len(e.calls())
+    code, out = run(e, "doctor", "--update"); after = [c for c in e.calls()[n:] if c[:1] != ["--version"] and c[:2] != ["login", "status"]]
+    ups = [c for c in after[after.index(["update"]):] if c[0] != "rpc"]
+    assert code == 0 and ups == [["update"], ["plugin", "marketplace", "update", "parsec"], ["plugin", "update", "parsec@parsec"], ["plugin", "marketplace", "upgrade", "parsec"], ["app-server", "--stdio"], ["plugin", "install", "https://github.com/Bmwascher/parsec"], ["update", "codex"], ["update", "agy"]], (ups, out)
+    edits = [x["keyPath"] for c in after if c[:2] == ["rpc", "config/batchWrite"] for x in c[2]["edits"]]
+    assert edits == [f'hooks.state."parsec@parsec:hooks/hooks.json:{ev}:0:0".{h}' for ev in ("stop", "session_start") for h in ("trusted_hash", "trusted_content_hash")] and "- **trust Codex hooks:** 3 parsec entries trusted" in out and "Codex session" not in out, out
+    assert [x["value"] for c in after if c[:2] == ["rpc", "config/batchWrite"] for x in c[2]["edits"]][:2] == ["sha256:h-parsec@parsec:hooks_hooks.json:stop:0:0", "sha256:c"]
+    logs = [json.loads(l) for l in envlog.read_text(encoding="utf-8").splitlines()]; upd = [g for g in logs if g["args"][:1] in (["update"], ["plugin"], ["app-server"])]
+    assert len(upd) >= 8 and all(g["PARSEC_LANE"] == "1" and not {"ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "GEMINI_API_KEY", "META_API_KEY", "CODEX_HOME"} & set(g["names"]) for g in upd)   # B19
+    assert all((g["MUSE_SYNC_UPDATE"], g["MUSE_NO_AUTO_UPDATE"]) == ("1", None) for g in upd if g["args"][1:2] in (["codex"], ["agy"])) and all(g["MUSE_SYNC_UPDATE"] is None for g in upd if g["args"][:1] == ["plugin"])
+    for listing, write in (([("modified",) * 3], ({"result": {}},)), ([("modified",) * 3, ("trusted",) * 3], ({"error": {"code": -1, "message": "no"}},)), ([("modified",) * 3, None], ({"result": {}},))):   # B20: the trust left undone, an error answer, no answer to the read after the write
+        rpc(listing, write); assert "- **trust Codex hooks:** failed (" in (r := run(e, "doctor", "--update")[1]) and "trust parsec's hooks in Codex's hooks screen" in r, (listing, r)
+    e.mp.setenv("FAKE_EXIT", "1"); n = len(e.calls()); assert "- **trust Codex hooks:** skipped, the refresh failed" in (r := run(e, "doctor", "--update")[1]) and not [c for c in e.calls()[n:] if c[:2] == ["rpc", "config/batchWrite"]], r; e.mp.delenv("FAKE_EXIT")
+    rpc([("trusted",) * 3]); e.mp.setattr(parsec, "PLUGIN", cx / "0.1.9"); assert "- **Codex session:** this session's parsec folder was replaced: start a new Codex session before the next parsec command" in run(e, "doctor", "--update")[1]
+    e.mp.setattr(parsec, "PLUGIN", cx / "0.1.66"); assert "Codex session" not in run(e, "doctor", "--update")[1]   # B19: a copy that is still the newest
+    (copy := e.tmp / "plug-copy").mkdir(); shutil.copyfile(lanes, copy / "lanes.toml"); e.mp.setattr(parsec, "PLUGIN", copy); e.mp.setattr(parsec, "LANES_FILE", copy / "lanes.toml"); e.mp.setenv("FAKE_DELETE", str(copy / "lanes.toml")); n = len(e.calls())   # C15: the refresh replaces the folder this doctor runs from
+    code, out = run(e, "doctor", "--update"); late = e.calls()[n:]
+    assert code == 0 and not (copy / "lanes.toml").exists() and ["app-server", "--stdio"] in late[late.index(["plugin", "marketplace", "upgrade", "parsec"]):] and ["update", "agy"] in late and "- **trust Codex hooks:** 3 parsec entries trusted" in out, out
+    e.mp.delenv("FAKE_DELETE"); e.mp.setattr(parsec, "LANES_FILE", lanes)
+    for where in (cx / "0.1.9", ag):              # B21: another host's copy of the tool prints no stale: line
+        (where / ".claude-plugin").mkdir(exist_ok=True); (where / ".claude-plugin" / "plugin.json").write_text('{"version": "0.0.9"}', encoding="utf-8"); e.mp.setattr(parsec, "PLUGIN", where); assert "stale:" not in run(e, "doctor")[1]
 
 
 @pytest.mark.parametrize("ans, pad", [('{"id": 2, "result": "rateLimits"}', 0), ('{"id": 2, "result": {"rateLimits": "x"}}', 0), ('{"id": 2, "result": {"rateLimits": {}}}', 1 << 20), ('{"id": 2, "result": {"rateLimits": {"primary": false}}}', 0), ('{"id": 2, "error": {"message": "rateLimits"}}', 0)])
