@@ -745,7 +745,7 @@ def prepare(args, launch):
         session = last
         if not session:
             warnings.append("newest record of this lane has no session id: fresh round")
-    sent = assemble(args.brief, args.kind, args.lane, session if launch and args.lane in AGENT_OF and args.kind in ("lastlook", "design") and any(r.get("verdict") in VERDICTS for r in mine) else resume, warnings)   # before any write: a refused brief leaves nothing behind; a seat's resumed look after a verdict is the confirming question, with no insert, as a prepared one (templates/brief.md); a retry after NONE is still the first look (Astra diff r1 F1)
+    sent = assemble(args.brief, args.kind, args.lane, session if launch and args.lane in AGENT_OF and args.kind in ("lastlook", "design") and any(r.get("verdict") in VERDICTS and r.get("session") == session for r in mine) else resume, warnings)   # before any write: a refused brief leaves nothing behind; a seat's resumed look after a verdict is the confirming question, with no insert, as a prepared one (templates/brief.md); a retry after NONE is still the first look, even after an earlier gate's look (Astra diff r1 F1, r2 F1; collect reads it so)
     if args.round > (cap := 2 if args.kind in ("design", "diff") else 5):   # review-chain (Brandon, 2026-12-03: "cap all reviews at 2 rounds"): a warning, never a refusal; a pre-review, a panel and a last look keep 5
         warnings.append(f"{args.lane}'s {args.kind} round {args.round}: past the cap of {cap} rounds of one lane and kind, so it runs only on Brandon's word" + ", as the last look's confirming round or after a gate restart" * (cap == 2) + " (debate; old item 24)")
     if folder.exists():

@@ -139,8 +139,8 @@ These are the reviewers from other companies. They run the design debate before 
 | Rank | Lane | Model | When it runs |
 |---|---|---|---|
 | **Chain, first** | `neon` | ![Gemini 4 Neon](https://img.shields.io/badge/Gemini_4_Neon-via_agy-4285f4?style=flat-square) | Every gate, first in the chain; a review you ask for or a panel, when you say "Gemini" or "Google". When an Antigravity driver runs Neon itself, this slot runs Gemini 4 Carbon High, its alternate |
-| **Chain, second** | `sol` | ![GPT-6.2 Sol](https://img.shields.io/badge/GPT--6.2_Sol-via_codex-10a37f?style=flat-square) | Every gate, after Neon (last when the project's config names Astra); a review you ask for, unless you name another lane, or name none and the config's `codex_lane` names Astra (when a Codex driver runs Sol itself, Sol's slot is skipped and an unnamed review runs on Neon) |
-| **Chain, third** | `astra` | ![GPT-6.3 Astra](https://img.shields.io/badge/GPT--6.3_Astra-via_codex-10a37f?style=flat-square) | Every gate, last in the chain (after Neon and before Sol when the project's config names it); a review you ask for or a panel, when you say "use Astra"; a review you ask for with no lane named, when the config's `codex_lane` names it (when a Codex driver runs Astra itself, Astra's slot is skipped and an unnamed review runs on Neon) |
+| **Chain, second** | `sol` | ![GPT-6.2 Sol](https://img.shields.io/badge/GPT--6.2_Sol-via_codex-10a37f?style=flat-square) | Every gate, after Neon (last when the project's config names Astra); a review you ask for, unless you name another lane, or name none and the config's `codex_lane` names Astra (when a Codex driver runs Sol itself, Sol's slot is skipped, and an unnamed review the config sends to Sol runs on Neon) |
+| **Chain, third** | `astra` | ![GPT-6.3 Astra](https://img.shields.io/badge/GPT--6.3_Astra-via_codex-10a37f?style=flat-square) | Every gate, last in the chain (after Neon and before Sol when the project's config names it); a review you ask for or a panel, when you say "use Astra"; a review you ask for with no lane named, when the config's `codex_lane` names it (when a Codex driver runs Astra itself, Astra's slot is skipped, and an unnamed review the config sends to Astra runs on Neon) |
 | **Backup** | `muse` | ![Muse Wonder Full](https://img.shields.io/badge/Muse_Wonder_Full-via_muse-0866ff?style=flat-square) | Only when codex is unavailable and you approve, or the config approves it in advance |
 | **By name** | `kimi` | ![Kimi K3.1 Pro](https://img.shields.io/badge/Kimi_K3.1_Pro-via_kimi-5f3dc4?style=flat-square) | When you name it; in a gate, one more slot after the last chain lane |
 
@@ -512,7 +512,7 @@ The plugin stays lean because its size limits fail the build. An addition that w
 |---|---|
 | `tools/parsec.py` | 1,331 lines |
 | `tools/hooks.py` | 116 lines |
-| All tests | 1,792 lines |
+| All tests | 1,794 lines |
 | The frozen checkers | 522 lines |
 | All skill, template, agent and model prose | 15,973 words |
 | Any one skill | 2,552 words |
