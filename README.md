@@ -105,7 +105,7 @@ flowchart TD
 
 The roles below are in the order they meet the work.
 
-- A **seat** is a job done by a Claude agent inside Claude Code. Its model lives in the agent file under [`agents/`](agents/).
+- A **seat** is a job done by a Claude agent inside Claude Code. Its model lives in the agent file under [`agents/`](agents/). When Codex or Antigravity drives, the tool runs the two reviewer seats itself on `claude -p`, read-only, with the agent file's model and effort.
 - A **lane** is a model from another tool that parsec launches from the command line. Lanes live in [`lanes.toml`](lanes.toml).
 
 ### Driver
@@ -138,7 +138,7 @@ These are the reviewers from other companies. They run the design debate before 
 
 | Rank | Lane | Model | When it runs |
 |---|---|---|---|
-| **Chain, first** | `neon` | ![Gemini 4 Neon](https://img.shields.io/badge/Gemini_4_Neon-via_agy-4285f4?style=flat-square) | Every gate, first in the chain; a review you ask for or a panel, when you say "Gemini" or "Google" |
+| **Chain, first** | `neon` | ![Gemini 4 Neon](https://img.shields.io/badge/Gemini_4_Neon-via_agy-4285f4?style=flat-square) | Every gate, first in the chain; a review you ask for or a panel, when you say "Gemini" or "Google". When an Antigravity driver runs Neon itself, this slot runs Gemini 4 Carbon High, its alternate |
 | **Chain, second** | `sol` | ![GPT-6.2 Sol](https://img.shields.io/badge/GPT--6.2_Sol-via_codex-10a37f?style=flat-square) | Every gate, after Neon (last when the project's config names Astra); a review you ask for, unless you name another lane, or name none and the config's `codex_lane` names Astra |
 | **Chain, third** | `astra` | ![GPT-6.3 Astra](https://img.shields.io/badge/GPT--6.3_Astra-via_codex-10a37f?style=flat-square) | Every gate, last in the chain (after Neon and before Sol when the project's config names it); a review you ask for or a panel, when you say "use Astra"; a review you ask for with no lane named, when the config's `codex_lane` names it |
 | **Backup** | `muse` | ![Muse Wonder Full](https://img.shields.io/badge/Muse_Wonder_Full-via_muse-0866ff?style=flat-square) | Only when codex is unavailable and you approve, or the config approves it in advance |
@@ -375,7 +375,7 @@ After the build, the reviewers below look at the diff in order:
 An unrefuted blocking finding anywhere in the gate is fixed by the session, on a designed feature as a build step with its failing test first, unless the session reads it as a known limit: then it goes to you. One refuted as "not reachable" gets no code. A known limit gets no code either, and its line goes where `setup` says: one line in your project's list, or, with no list configured or a result nothing shows, a ledger line and no commit. Only the commit that the final PASS names is ever merged.
 
 > [!WARNING]
-> **A gate in which no cross-vendor lane gave a verdict since its start or restart is degraded, never a PASS**, except a small change in bounded work: one you can judge from the diff alone, 20 or fewer changed lines in 2 or fewer files (test files count only toward the lines), no new or changed API call, hook, event handler or timing, and no Critical or Important in any Opus pre-review round. The driver records why in the ledger, and the Fable last look still runs. A Critical or Important in that last look makes it not small: after the answer, a fix or a refutation, the chain runs on the head it leaves, then Fable's confirming question. A gate with codex down stays full when Neon, or a codex lane before codex went down, gave a verdict since the gate's start or restart; with no such verdict from any cross-vendor lane it is recorded as degraded and the finish report says so.
+> **A gate in which no cross-vendor lane gave a verdict since its start or restart is degraded, never a PASS**, except a small change in bounded work: one you can judge from the diff alone, 20 or fewer changed lines in 2 or fewer files (test files count only toward the lines), no new or changed API call, hook, event handler or timing, and no Critical or Important in any Opus pre-review round. The driver records why in the ledger, and the Fable last look still runs. A Critical or Important in that last look makes it not small: after the answer, a fix or a refutation, the chain runs on the head it leaves, then Fable's confirming question. A gate with codex down stays full when Neon, or a codex lane before codex went down, gave a verdict since the gate's start or restart; with no such verdict from any cross-vendor lane it is recorded as degraded and the finish report says so. A verdict counts as cross-vendor only when its model comes from a company other than that of every model that drove the gate since its start or restart, so under Codex only Neon counts, and under Antigravity on Gemini only Sol and Astra.
 
 ### Panels and polls
 
@@ -447,7 +447,7 @@ checkout: C:/.../_worktrees/KitnEssentials-keybind-export (made by build)
 
 | Command | What it does |
 |---|---|
-| `round run` | Packages a round and runs it on a CLI lane (Sol, Astra, Muse, Kimi, Neon) in a clean review worktree |
+| `round run` | Packages a round and runs it on a CLI lane (Sol, Astra, Muse, Kimi, Neon), or outside Claude Code on a seat (Opus, Fable), in a clean review worktree |
 | `round prepare` | Packages a round for an in-session seat (Opus, Fable) and prints the dispatch details |
 | `round collect` | Finishes a pending round, or marks it degraded or closed on Minor |
 | `round close` | Removes the feature's review worktrees |
@@ -512,10 +512,10 @@ The plugin stays lean because its size limits fail the build. An addition that w
 |---|---|
 | `tools/parsec.py` | 1,331 lines |
 | `tools/hooks.py` | 116 lines |
-| All tests | 1,697 lines |
+| All tests | 1,782 lines |
 | The frozen checkers | 522 lines |
-| All skill, template, agent and model prose | 15,000 words |
-| Any one skill | 1,850 words |
+| All skill, template, agent and model prose | 15,973 words |
+| Any one skill | 2,552 words |
 
 The notes for the Muse and Kimi lanes are not counted, because a session reads them only when that lane runs: Muse as the backup, Kimi by name.
 
