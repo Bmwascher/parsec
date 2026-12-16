@@ -7,6 +7,9 @@ argv = sys.argv[1:]
 env = os.environ
 with open(env["FAKE_LOG"], "a", encoding="utf-8") as f:
     f.write(json.dumps(argv) + "\n")
+if env.get("FAKE_ENV_LOG"):                              # every call's arguments, variable names, and the values of four flags (no other value is written)
+    with open(env["FAKE_ENV_LOG"], "a", encoding="utf-8") as f:
+        f.write(json.dumps({"args": argv, "names": sorted(env), **{k: env.get(k) for k in ("PARSEC_LANE", "MUSE_SYNC_UPDATE", "MUSE_NO_AUTO_UPDATE", "AGY_CLI_DISABLE_AUTO_UPDATE")}}) + "\n")
 if env.get("FAKE_ENV_DUMP"):
     Path(env["FAKE_ENV_DUMP"]).write_text(json.dumps(dict(env)), encoding="utf-8")
 if argv[:1] == ["--version"]:
@@ -25,6 +28,12 @@ if argv[:1] == ["app-server"]:                           # codex app-server: one
     time.sleep(600)
 if env.get("FAKE_WRITE"):                                # a reviewer that writes into the tree
     Path(env["FAKE_WRITE"]).write_bytes(b"written by the reviewer\n")   # bytes: write_text made CRLF on Windows (2026-09-22 review)
+if env.get("FAKE_DELETE"):                               # an author that deletes a file
+    Path(env["FAKE_DELETE"]).unlink()
+if env.get("FAKE_SESSION") and (sid := next((argv[i + 1] for i, a in enumerate(argv) if a in ("--session-id", "--resume")), None)):   # claude's session file, which the author command reads for its Write and Edit calls
+    (f := Path.home() / ".claude" / "projects" / "fake" / f"{sid}.jsonl").parent.mkdir(parents=True, exist_ok=True)
+    with open(f, "a", encoding="utf-8") as out:
+        out.write(Path(env["FAKE_SESSION"]).read_text(encoding="utf-8"))
 if "--log-file" in argv:                                 # agy: the log the Neon checks read
     Path(argv[argv.index("--log-file") + 1]).write_text(env.get("FAKE_AGY_LOG", ""), encoding="utf-8")
 time.sleep(float(env.get("FAKE_SLEEP", "0")))

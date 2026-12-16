@@ -42,6 +42,8 @@ AGY_ICONS = (b"\x00\x00\x01\x00", b"\x00\x00\x02\x00")   # 2026-12-05 P1: agy ty
 SEAT_FLAGS = ["-p", "--output-format", "text",   # C4 (2026-12-15, evidence/seat-probe): the brief on standard input, the final message alone, nothing on either stream before the end
               "--safe-mode",                     # C6: no CLAUDE.md, installed plugins (parsec's hooks) or MCP servers, on Brandon's login
               "--restricted", "--tools", "Read,Grep,Glob"]   # C5, C8: no shell, write, edit or fetch, a refused call leaving the run going; the file tools confined to the working folders
+AUTHOR_FLAGS = [*SEAT_FLAGS[:4], "--restricted", "--tools", "Read,Grep,Glob,Write,Edit", "--permission-mode", "dontAsk",   # any-driver C9 (2026-12-16, evidence/probe-author): every write or edit the rule below does not allow is a tool error, and the run goes on
+                "--allowedTools", "Edit(/spec.md)"]   # C9: the feature folder's top-level spec.md alone; the bare Edit(spec.md) and Edit(./spec.md) let a subfolder's spec.md through; the one Edit rule covers Write
 PROMPT = "Read the file .parsec/brief.md and follow it exactly."   # kimi, muse and neon; nothing a driver typed reaches an argument list
 CONTINUITY = ("\n- This is a resumed round: above the VERDICT line, one line starting `CONTINUITY:` naming the verdict word of your most recent "
               "earlier round in this debate and one finding you raised there, or \"no findings\" if you raised none.\n")   # 2026-09-28 audit: gk-4's derived briefs lost it
@@ -74,8 +76,9 @@ def read_text(path):
     return Path(path).read_text(encoding="utf-8", errors="replace")
 
 
-def write_json(path, data):
-    Path(path).write_text(json.dumps(data, indent=1, ensure_ascii=False), encoding="utf-8", newline="\n")
+def write_json(path, data):                     # any-driver B9 (Sol design r1 F5): a tool ended mid-write leaves the whole record or none, never a part records() cannot parse
+    (tmp := Path(f"{path}.tmp")).write_text(json.dumps(data, indent=1, ensure_ascii=False), encoding="utf-8", newline="\n")
+    os.replace(tmp, path)
 
 
 def read_json(path):
@@ -135,10 +138,10 @@ def lane_row(name):
 
 def agent_seat(lane):
     """A Claude seat's model and effort live in its agent file, the one authority."""
-    text = read_text(PLUGIN / "agents" / f"{AGENT_OF[lane]}.md")
+    text = read_text(PLUGIN / "agents" / f"{(name := AGENT_OF.get(lane, lane))}.md")   # any-driver part two: "author" reads agents/author.md
     head = text.split("---")[1] if text.startswith("---") else ""
     keys = dict(re.findall(r"^(\w+):\s*(.+?)\s*$", head, re.M))
-    return keys.get("model", "unknown"), keys.get("effort", "unknown"), AGENT_OF[lane]
+    return keys.get("model", "unknown"), keys.get("effort", "unknown"), name
 
 
 def host(given):
@@ -200,6 +203,7 @@ def child_env():
     env["NO_COLOR"] = "1"
     env["MUSE_NO_AUTO_UPDATE"] = "1"             # 2026-10-12: the muse launcher's background update must not land mid-debate
     env["AGY_CLI_DISABLE_AUTO_UPDATE"] = "true"  # old item 112: the literal true; agy's updater opened a console over the run (2026-09-17)
+    env["PARSEC_LANE"] = "1"                     # Q-N A: parsec's hooks do nothing in a lane's or a seat's run; an agy hook inherits this environment (C11)
     return env
 
 
@@ -603,7 +607,11 @@ def muse_argv(row, session):
 
 def seat_argv(model, effort, session, resumed, read):   # C7: --effort; C8: an --add-dir per folder context.md names, as the file tools reach no other
     return [program({"command": CLAUDE}), *CLAUDE[1:], *SEAT_FLAGS, "--model", model, "--effort", effort, "--resume" if resumed else "--session-id", session,
-            *[a for d in sorted({str(p.parent if p.is_file() else p) for p in read if p.exists()}) for a in ("--add-dir", d)]]   # Sol diff r1 F2, r2 F2: only a file grants its parent; a missing path, or one moved during these checks, grants nothing wider
+            *add_dirs(read)]
+
+
+def add_dirs(read):                              # Sol diff r1 F2, r2 F2: only a file grants its parent; a missing path, or one moved during these checks, grants nothing wider
+    return [a for d in sorted({str(p.parent if p.is_file() else p) for p in read if p.exists()}) for a in ("--add-dir", d)]
 
 
 def icon_files(roots):   # each root a file or a folder; 2026-12-05 P3, P5: the Neon lane denies each such file by its exact path, as agy matched no glob (P2)
@@ -800,6 +808,91 @@ def prepare(args, launch):
         print(f"report path: {folder / 'reply.md'}")
         return 0
     return run_round(args, primary, fdir, folder, pending, tree, read)
+
+
+def checkout_entries(checkout, feature_rel):
+    """The checkout's status entries less the feature folder's: -z quotes no path, and --no-renames makes a rename its two paths (any-driver B6, Sol design r2 F3)."""
+    out = git_out(["status", "--porcelain", "-z", "--no-renames", "--ignored", "--untracked-files=all"], checkout).split("\0")
+    return {e for e in out if e and not (feature_rel and (e[3:] == feature_rel or e[3:].startswith(feature_rel + "/")))}
+
+
+def author_calls(session, start):
+    """The file_path of each Write and Edit call in the assistant records the session file gained from `start`; None when that cannot be read (any-driver B6: K4)."""
+    try:
+        data = f.read_bytes() if (f := claude_session_file(session)) else b""
+    except OSError:
+        return None
+    calls, seen = [], False
+    for line in data[start:].splitlines() if len(data) >= start else []:
+        try:
+            r = json.loads(line)
+        except ValueError:                       # a line that is no record is skipped, as tools/hooks.py skips one
+            continue
+        if isinstance(r, dict) and r.get("type") == "assistant" and isinstance(m := r.get("message"), dict):
+            seen = True
+            calls += [b["input"]["file_path"] for b in (m.get("content") if isinstance(m.get("content"), list) else []) if isinstance(b, dict) and b.get("type") == "tool_use"
+                      and b.get("name") in ("Write", "Edit") and isinstance(b.get("input"), dict) and isinstance(b["input"].get("file_path"), str)]
+    return calls if seen else None             # a run that ends always adds its reply's assistant record
+
+
+def author(args):
+    """The spec's author on claude -p outside Claude Code (any-driver part two, S2): only spec.md is its to write (C9); any other change is reported, never reverted."""
+    drv = host(args.driver)                      # B8: before the config, so the refusal shows before setup too
+    if drv[0] == "claude":
+        raise Exit(64, "under Claude Code the author is a subagent: dispatch agents/author.md (brainstorm)")
+    primary = primary_of(args.repo)
+    cfg = load_config(primary)
+    fdir, _ = feature_dir(cfg, primary, args.feature)
+    if not Path(args.prompt).is_file():
+        raise Exit(64, f"prompt not found: {args.prompt}")
+    prog = program({"command": CLAUDE})
+    mine = [r for r in records(fdir) if r.get("kind") == "author"]
+    n, last = 1 + max((r["round"] for r in mine), default=0), None if args.fresh or not mine else mine[-1].get("session")
+    session, resumed, folder = last or str(uuid.uuid4()), bool(last), fdir / "rounds" / f"author-r{n}"
+    if folder.exists():                          # B9: a run the host or Brandon ended left no record.json
+        dead_rename(folder)
+    folder.mkdir(parents=True)
+    sent = Path(args.prompt).read_bytes()
+    if not resumed:                              # the body names templates/spec.md "in this plugin's folder"
+        sent = f"{read_text(PLUGIN / 'agents' / 'author.md').split('---', 2)[2].strip(chr(10))}\n\nThis plugin's folder: {PLUGIN}\n\n".encode() + sent
+    (folder / "prompt.md").write_bytes(sent)
+    top = Path(git_out(["rev-parse", "--show-toplevel"], args.repo).strip()).resolve()
+    read = [resolve_under(primary, cfg["docs_root"]), top, PLUGIN, *(resolve_under(primary, c["path"]) for c in cfg.get("context", []))]   # a reference-code folder whole: the author has no --reference
+    frel = fdir.resolve().relative_to(top).as_posix() if fdir.resolve().is_relative_to(top) else None
+    skip = {f"rounds/author-r{n}/reply.md", f"rounds/author-r{n}/transcript.log"}   # the tool writes these two during the run (Goal, known limit)
+    snap = lambda: {r: (s.st_size, s.st_mtime_ns) for p in fdir.rglob("*") if p.is_file() and (r := p.relative_to(fdir).as_posix()) not in skip for s in [p.stat()]}
+    entries, files, start = checkout_entries(top, frel), snap(), (f.stat().st_size if resumed and (f := claude_session_file(session)) else 0)
+    model, effort, agent = agent_seat("author")
+    reply, transcript, t0 = folder / "reply.md", folder / "transcript.log", stamp()
+    code, secs = run_child([prog, *CLAUDE[1:], *AUTHOR_FLAGS, "--model", model, "--effort", effort, "--resume" if resumed else "--session-id", session, *add_dirs(read)],
+                           fdir, child_env(), folder / "prompt.md", reply, transcript, lambda: [transcript, reply, claude_session_file(session)])
+    after = snap()
+    changes = [(e, top / e[3:]) for e in sorted(checkout_entries(top, frel) - entries)] + [
+        (f"{r} ({'added' if r not in files else 'removed' if r not in after else 'changed'})", fdir / r) for r in sorted(files.keys() | after.keys()) if r != "spec.md" and files.get(r) != after.get(r)]
+    norm, spec_changed, calls = lambda p: os.path.normcase(os.path.realpath(p)), files.get("spec.md") != after.get("spec.md"), author_calls(session, start)
+    named = None if calls is None or spec_changed and norm(fdir / "spec.md") not in {norm(fdir / c) for c in calls} else {norm(fdir / c) for c in calls}   # K4: no call can be told apart, so every change counts as the author's
+    wrote = [l for l, p in changes if named is None or any(c == norm(p) or l.endswith("/") and c.startswith(norm(p) + os.sep) for c in named)]   # git lists an ignored folder as one entry
+    others = [l for l, _ in changes if l not in wrote]   # K5: another phase, the driver or Brandon changed it during the run
+    if (rec := folder / "record.json").exists():  # K4: another process wrote it (B6); its bytes are kept for Brandon
+        k = dead_rename(rec)
+        wrote, others = [[l.replace("/record.json ", f"/record.json.dead{k} ", 1) if l.startswith(f"rounds/author-r{n}/record.json ") else l for l in x] for x in (wrote, others)]
+    write_json(rec, {"kind": "author", "round": n, "agent": agent, "model": model, "effort": effort, "session": session, "resumed": resumed, "driver": drv[0], "start": t0, "end": stamp(),
+                     "seconds": secs, "cli_exit": code, "timeout": code is None, "spec_changed": spec_changed, "wrote": wrote, "others": others})   # no verdict: verify, prepare and collect read nothing new
+    said, warnings = "changed" if spec_changed else "unchanged", []
+    ledger_line(fdir, f"author r{n}: spec.md {said}" + ", TIMEOUT" * (code is None) + (f", WROTE-FILES: {'; '.join(wrote[:5])}" if wrote else "")
+                + (f", OTHER-CHANGES: {'; '.join(others[:5])}" if others else "") + f", rounds\\author-r{n}\\reply.md", warnings)
+    print((read_text(reply).rstrip("\n") if reply.is_file() else "") or "(no reply)")
+    print(f"Author R{n}: spec.md {said} · cli exit {'none' if code is None else code} · {secs} s · {'resumed' if resumed else 'fresh'} session {session}")
+    warnings = [f"the {CAP_SECONDS // 60}-minute cap ended the run: the next author run resumes it and asks it to finish (brainstorm)"] * (code is None) + warnings
+    warnings += ["the author's session file was not read (missing, unreadable, or no assistant record or spec.md call of this run), so every change counts as the author's"] * (named is None and bool(changes))
+    warnings += [f"the author wrote outside spec.md: {'; '.join(wrote)}: stop and ask Brandon, and never discard them"] * bool(wrote)
+    for w in warnings:
+        print(f"warning: {w}")
+    if others:
+        print(f"note: changed during the author's run by no Write or Edit call of the author (another phase, the driver or Brandon): {'; '.join(others)}")
+    if code != 0:
+        print("transcript tail:\n" + "\n".join(read_text(transcript).splitlines()[-5:]))
+    return 66 if wrote else 67 if code is None else code
 
 
 def run_round(args, primary, fdir, folder, pending, tree, read):
@@ -1270,6 +1363,11 @@ def parser():
     q = rnd.add_parser("close", help="remove the feature's review worktrees")
     q.add_argument("--feature", required=True)
     q.add_argument("--kind", choices=("panel",))  # 2026-09-22 r2 (Sol): a free string reached the name pattern; field audit 4: --kind lastlook left the diff tree
+    q = sub.add_parser("author", help="the spec's author on claude -p, outside Claude Code (under Claude Code it is a subagent)")
+    q.add_argument("--feature", required=True)
+    q.add_argument("--prompt", required=True, help="written with a file tool; sent byte for byte")
+    q.add_argument("--fresh", action="store_true", help="a new session")
+    q.add_argument("--driver", choices=tuple(HOSTS), help="the driving host, when its marker cannot be read")
     q = sub.add_parser("verify", help="spec.md against the newest design record or amendment")
     q.add_argument("--feature", required=True)
     q.add_argument("--record-amendment", metavar="REASON", type=reason)
@@ -1303,6 +1401,8 @@ def main(argv=None):
             return close_rounds(args)
         if args.cmd == "verify":
             return verify(args)
+        if args.cmd == "author":
+            return author(args)
         if args.cmd == "remove-worktree":
             remove_worktree(primary_of(args.repo), Path(args.path)); print(f"removed {args.path}")
             return 0
