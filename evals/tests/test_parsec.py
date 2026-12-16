@@ -674,7 +674,7 @@ def test_doctor_every_host(env):                     # any-driver part two B18 t
     assert f"0.1.66 at {e.base[:8]}: STALE (repo head {e.head[:8]}; " in group(r := run(e, "doctor")[1], "Antigravity") and f"0.1.66 at {e.head[:8]}: ok" in group(r, "Codex"), r
     e.mp.setattr(parsec, "PARSEC_SOURCE", str(e.tmp / "nowhere")); r = run(e, "doctor")[1]
     assert r.startswith("### 🟢") and "next: run" not in r and all(f": not compared (repo head unknown)" in group(r, g).splitlines()[0] and "⚪" in group(r, g) for g in ("Claude Code", "Codex", "Antigravity")), r
-    (plug / "installed_plugins.json").write_text("{}", encoding="utf-8"); (plug / "known_marketplaces.json").write_text(json.dumps({"parsec": {"installLocation": str(e.repo)}}), encoding="utf-8"); assert f"0.1.66 at {e.head[:8]}: ok" in group(run(e, "doctor")[1], "Codex"); (plug / "known_marketplaces.json").unlink(); (plug / "installed_plugins.json").write_text(json.dumps({"plugins": {"parsec@parsec": [{"version": "0.1.0", "gitCommitSha": e.head}]}}), encoding="utf-8")   # Sol diff r1 F3: the marketplace without the plugin
+    (plug / "installed_plugins.json").write_text("{}", encoding="utf-8"); (plug / "known_marketplaces.json").write_text(json.dumps({"parsec": {"installLocation": str(e.repo)}}), encoding="utf-8"); assert f"0.1.66 at {e.head[:8]}: ok" in group(run(e, "doctor")[1], "Codex"); k = len(e.calls()); run(e, "doctor", "--update"); assert ["plugin", "marketplace", "update", "parsec"] in e.calls()[k:] and ["plugin", "update", "parsec@parsec"] not in e.calls()[k:]; (plug / "known_marketplaces.json").unlink(); (plug / "installed_plugins.json").write_text(json.dumps({"plugins": {"parsec@parsec": [{"version": "0.1.0", "gitCommitSha": e.head}]}}), encoding="utf-8")   # Sol diff r1 F3: the marketplace without the plugin; Astra diff r1 F2: its update refreshes that marketplace alone
     e.mp.setattr(parsec, "PARSEC_SOURCE", str(e.repo)); (ag / ".git").rename(ag / "git-moved"); assert "0.1.66 at : STALE" in group(run(e, "doctor")[1], "Antigravity"); (ag / "git-moved").rename(ag / ".git")
     e.mp.setattr(parsec, "PLUGIN", REPO)
     for k in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "GEMINI_API_KEY", "META_API_KEY", "CODEX_HOME"): e.mp.setenv(k, "x")
@@ -759,7 +759,7 @@ def test_inputs_and_preflight(env):
     assert not WIN or gone(e.tmp / "quota.pid")                   # r3 (Sol): the .CMD's child outlived the probe
     e.mp.delenv("FAKE_CHILD_PID_FILE")
     (e.tmp / "hang.cmd").write_text(f'@"{sys.executable}" -c "import os, time; open(r\'{e.tmp / "hang.pid"}\', \'w\').write(str(os.getpid())); time.sleep(30)"\n', encoding="utf-8"); t0 = time.time()   # 2026-12-03: at its limit, probe ended cmd.exe alone, then waited on the pipes that the .CMD's child held: 35.2 s, not 10
-    assert not WIN or parsec.probe([str(e.tmp / "hang.cmd")], timeout=5) == (None, "timed out after 10 s") and time.time() - t0 < 20 and gone(e.tmp / "hang.pid")
+    assert not WIN or parsec.probe([str(e.tmp / "hang.cmd")], timeout=5) == (None, "timed out after 5 s") and time.time() - t0 < 20 and gone(e.tmp / "hang.pid")
     p = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])   # 0.1.40 Sol diff r1 F1: a taskkill that could not start raised out of kill_tree and left the child alive
     with pytest.MonkeyPatch.context() as m: m.setattr(parsec.subprocess, "run", lambda *a, **k: (_ for _ in ()).throw(OSError("no taskkill"))); parsec.kill_tree(p)
     assert p.poll() is not None
@@ -1205,8 +1205,8 @@ def test_seat_lane_outside_claude_code(env):
 
 def test_author_outside_claude_code(env):            # any-driver part two B4 to B9 (S2; C9 holds the write rule itself, as the fake runs none)
     e, n = env, iter(range(1, 99))
-    (p := e.tmp / "prompt.md").write_bytes(TRICKY.encode("utf-8")); (e.tmp / "refs").mkdir(); (e.feat / "sub").mkdir(); (e.feat / "notes.md").write_text("n\n", encoding="utf-8")
-    with open(e.repo / ".claude" / "parsec.toml", "a", encoding="utf-8") as f: f.write(f'[[context]]\npath = "{(e.tmp / "refs").as_posix()}"\nrole = "reference-code"\n')
+    (p := e.tmp / "prompt.md").write_bytes(TRICKY.encode("utf-8")); (e.tmp / "refs").mkdir(); (e.feat / "sub").mkdir(); (e.feat / "notes.md").write_text("n\n", encoding="utf-8"); (e.tmp / "rub").mkdir(); (e.tmp / "rub" / "r.md").write_text("# R\n", encoding="utf-8")
+    with open(e.repo / ".claude" / "parsec.toml", "a", encoding="utf-8") as f: f.write(f'[[context]]\npath = "{(e.tmp / "refs").as_posix()}"\nrole = "reference-code"\n[[context]]\npath = "{(e.tmp / "rub" / "r.md").as_posix()}"\nrole = "rubric"\n')   # Astra diff r1 F5: a rubric in its own folder
     for k, v in (("FAKE_STDOUT", "Wrote the spec.\n"), ("FAKE_STDIN_COPY", str(e.tmp / "stdin.bin")), ("FAKE_ENV_LOG", str(e.tmp / "env.jsonl")), ("ANTHROPIC_API_KEY", "k"), ("ANTHROPIC_AUTH_TOKEN", "t"), ("GEMINI_API_KEY", "g"), ("META_API_KEY", "m"), ("CODEX_HOME", str(e.tmp / "ch"))): e.mp.setenv(k, v)
     au = lambda *x, feature="09-22-x": run(e, "author", "--feature", feature, "--prompt", str(p), "--driver", "codex", *x)
     last, rec = lambda flag: (a := e.calls()[-1])[a.index(flag) + 1], lambda k, fdir=e.feat: json.loads((fdir / "rounds" / f"author-r{k}" / "record.json").read_text(encoding="utf-8"))
@@ -1219,7 +1219,7 @@ def test_author_outside_claude_code(env):            # any-driver part two B4 to
     assert (r := run(e, "author", "--feature", "09-22-x", "--prompt", str(e.tmp / "no.md"), "--driver", "codex"))[0] == 64 and "prompt not found" in r[1] and not (e.feat / "rounds").exists()   # B4: a mistyped path
     e.mp.setenv("FAKE_WRITE", "spec.md"); code, out = au(); a, sid, k = e.calls()[-1], last("--session-id"), next(n); model, effort, _ = parsec.agent_seat("author")
     assert code == 0 and a[:11] == ["-p", "--output-format", "text", "--safe-mode", "--restricted", "--tools", "Read,Grep,Glob,Write,Edit", "--permission-mode", "dontAsk", "--allowedTools", "Edit(/spec.md)"] and (last("--model"), last("--effort")) == (model, effort) == ("claude-opus-5-5", "high") and uuid.UUID(sid), a
-    assert {a[i + 1] for i, x in enumerate(a) if x == "--add-dir"} == {str(e.repo.resolve()), str((e.repo / "docs").resolve()), str(REPO), str((e.tmp / "refs").resolve())} and stdin() == f"{body}\n\nThis plugin's folder: {REPO}\n\n".encode() + TRICKY.encode("utf-8")
+    assert {a[i + 1] for i, x in enumerate(a) if x == "--add-dir"} == {str(e.repo.resolve()), str((e.repo / "docs").resolve()), str(REPO), str((e.tmp / "refs").resolve()), str((e.tmp / "rub").resolve())} and stdin() == f"{body}\n\nThis plugin's folder: {REPO}\n\n".encode() + TRICKY.encode("utf-8")
     r1 = rec(k); assert (r1["kind"], r1["agent"], r1["session"], r1["resumed"], r1["driver"], r1["spec_changed"], r1["wrote"], r1["others"], r1["cli_exit"]) == ("author", "author", sid, False, "codex", True, [], [], 0) and "verdict" not in r1
     assert f"author r{k}: spec.md changed, rounds\\author-r{k}\\reply.md" in e.ledger() and out.startswith("Wrote the spec.\n") and f"Author R{k}: spec.md changed · cli exit 0 · " in out and f"fresh session {sid}" in out, out
     logged = json.loads((e.tmp / "env.jsonl").read_text(encoding="utf-8").splitlines()[-1]); assert logged["PARSEC_LANE"] == "1" and not {"ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "GEMINI_API_KEY", "META_API_KEY", "CODEX_HOME"} & set(logged["names"])   # B17, C10 (Opus pre-review F5)
@@ -1227,10 +1227,10 @@ def test_author_outside_claude_code(env):            # any-driver part two B4 to
     assert au("--fresh")[0] == 0 and last("--session-id") != sid and stdin().startswith(body.encode()); k = next(n)
     for target in ("sub/spec.md", "other.md", f"rounds/author-r{k + 3}/prompt.md", f"rounds/author-r{k + 4}/new.txt", "../../code.txt"):   # B6: nothing in the session file names it, so every change is the author's, with the warning
         e.mp.setenv("FAKE_WRITE", target); code, out = au("--fresh"); k = next(n)
-        assert code == 66 and "the author wrote outside spec.md" in out and "never discard them" in out and "session file was not read" in out and rec(k)["wrote"] and "WROTE-FILES" in e.ledger().splitlines()[-1] and (e.feat / target).exists(), (target, out)
+        assert code == 66 and "the author wrote outside spec.md" in out and "never discard them" in out and "session file was not read" in out and rec(k)["wrote"] and "WROTE-FILES" in e.ledger().splitlines()[-1] and (e.feat / target).exists() and all(Path(target).name in x for x in (out, json.dumps(rec(k)["wrote"]), e.ledger().splitlines()[-1])), (target, out)   # Astra diff r1 F4
     git("checkout", "--", "code.txt", cwd=e.repo); e.mp.delenv("FAKE_WRITE")
     e.mp.setenv("FAKE_DELETE", str(e.feat / "notes.md")); assert (r := au("--fresh"))[0] == 66 and "notes.md (removed)" in r[1]; e.mp.delenv("FAKE_DELETE"); k = next(n); (e.feat / "notes.md").write_text("n\n", encoding="utf-8")
-    (left := e.feat / "rounds" / f"author-r{k + 1}").mkdir(); h = open(left / ".running", "wb"); assert (r := au("--fresh"))[0] == 64 and "is still running" in r[1] and not left.with_name(left.name + ".dead1").exists(); h.close(); assert au("--fresh")[0] == 0 and (left.parent / f"author-r{k + 1}.dead1").is_dir() and rec(k := next(n))["round"] == k   # B9: a run ended mid-way
+    (left := e.feat / "rounds" / f"author-r{k + 1}").mkdir(); h = open(left.with_name(left.name + ".lock"), "wb"); assert (r := au("--fresh"))[0] == 64 and "is still running" in r[1] and not left.with_name(left.name + ".dead1").exists(); h.close(); assert au("--fresh")[0] == 0 and (left.parent / f"author-r{k + 1}.dead1").is_dir() and rec(k := next(n))["round"] == k   # B9: a run ended mid-way
     e.mp.setenv("FAKE_WRITE", f"rounds/author-r{k + 1}/record.json"); assert au("--fresh")[0] == 66 and (d := e.feat / "rounds" / f"author-r{(k := next(n))}" / "record.json.dead1").read_bytes() == b"written by the reviewer\n" and any("record.json.dead1" in w for w in rec(k)["wrote"])   # B6, Astra design r1 F1
     with pytest.MonkeyPatch.context() as m:
         m.setattr(parsec.os, "replace", lambda *x: (_ for _ in ()).throw(OSError("ended"))); old = (d.parent / "record.json").read_bytes()

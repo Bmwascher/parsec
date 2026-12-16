@@ -863,18 +863,19 @@ def author(args):
     primary = primary_of(args.repo)
     cfg = load_config(primary)
     fdir, _ = feature_dir(cfg, primary, args.feature)
-    if not Path(args.prompt).is_file():
-        raise Exit(64, f"prompt not found: {args.prompt}")
+    if not Path(args.prompt).is_file(): raise Exit(64, f"prompt not found: {args.prompt}")
     prog = program({"command": CLAUDE})
     mine = [r for r in records(fdir) if r.get("kind") == "author"]
     n, last = 1 + max((r["round"] for r in mine), default=0), None if args.fresh or not mine else mine[-1].get("session")
     session, resumed, folder = last or str(uuid.uuid4()), bool(last), fdir / "rounds" / f"author-r{n}"
-    try:                                         # Q-G2 A (Sol diff F2): a held run folder cannot be renamed on Windows, so a second author run of this feature stops here
-        if folder.exists(): dead_rename(folder)  # B9: a run the host or Brandon ended left no record.json
-        folder.mkdir(parents=True)
+    folder.parent.mkdir(exist_ok=True)
+    try:                                         # Q-G2 A (Sol diff F2, Astra diff r1 F1): a live run's lock is held open, so Windows refuses its deletion; of two runs started at once only one creates it
+        (lock := folder.with_name(folder.name + ".lock")).unlink(missing_ok=True)
+        hold = open(lock, "xb")                  # held until the record is written
     except (PermissionError, FileExistsError) as e:
         raise Exit(64, f"author r{n} is still running in {folder} (another author command of this feature): wait for it to end") from e
-    hold = open(folder / ".running", "wb")       # held until the record is written
+    if folder.exists(): dead_rename(folder)      # B9: a run the host or Brandon ended left no record.json
+    folder.mkdir()
     sent = Path(args.prompt).read_bytes()
     if not resumed:                              # the body names templates/spec.md "in this plugin's folder"
         sent = f"{read_text(PLUGIN / 'agents' / 'author.md').split('---', 2)[2].strip(chr(10))}\n\nThis plugin's folder: {PLUGIN}\n\n".encode() + sent
@@ -882,8 +883,7 @@ def author(args):
     top = Path(git_out(["rev-parse", "--show-toplevel"], args.repo).strip()).resolve()
     read = [resolve_under(primary, cfg["docs_root"]), top, PLUGIN, *(resolve_under(primary, c["path"]) for c in cfg.get("context", []))]   # a reference-code folder whole: the author has no --reference
     frel = fdir.resolve().relative_to(top).as_posix() if fdir.resolve().is_relative_to(top) else None
-    skip = {f"rounds/author-r{n}/reply.md", f"rounds/author-r{n}/transcript.log"}   # the tool writes these two during the run (Goal, known limit)
-    snap = lambda: {r: (s.st_size, s.st_mtime_ns) for p in fdir.rglob("*") if p.is_file() and (r := p.relative_to(fdir).as_posix()) not in skip for s in [p.stat()]}
+    snap = lambda: {r: (s.st_size, s.st_mtime_ns) for p in fdir.rglob("*") if p.is_file() and (r := p.relative_to(fdir).as_posix()) not in (f"rounds/author-r{n}/reply.md", f"rounds/author-r{n}/transcript.log") for s in [p.stat()]}
     entries, files, start = checkout_entries(top, frel), snap(), (f.stat().st_size if resumed and (f := claude_session_file(session)) else 0)
     (model, effort, agent), reply, transcript, t0 = agent_seat("author"), folder / "reply.md", folder / "transcript.log", stamp()
     code, secs = run_child([prog, *CLAUDE[1:], *AUTHOR_FLAGS, "--model", model, "--effort", effort, "--resume" if resumed else "--session-id", session, *add_dirs(read)],
@@ -906,12 +906,12 @@ def author(args):
     print((read_text(reply).rstrip("\n") if reply.is_file() else "") or "(no reply)")
     print(f"Author R{n}: spec.md {said} · cli exit {'none' if code is None else code} · {secs} s · {'resumed' if resumed else 'fresh'} session {session}")
     warnings = [f"the {CAP_SECONDS // 60}-minute cap ended the run: the next author run resumes it and asks it to finish (brainstorm)"] * (code is None) + warnings
-    warnings += ["the author's session file was not read (missing, unreadable, or no assistant record or spec.md call of this run), so every change counts as the author's"] * (named is None and bool(changes))
+    warnings += ["the author's session file was not read (missing, unreadable, or no assistant record or spec.md call of this run), so every change counts as the author's"] * (named is None and (bool(changes) or spec_changed))   # Astra diff r1 F3: also when only spec.md changed
     warnings += [f"the author wrote outside spec.md: {'; '.join(wrote)}: stop and ask Brandon, and never discard them"] * bool(wrote)
     print("".join(f"warning: {w}\n" for w in warnings), end="")
     if others: print(f"note: changed during the author's run by no Write or Edit call of the author (another phase, the driver or Brandon): {'; '.join(others)}")
     if code != 0: print("transcript tail:\n" + "\n".join(read_text(transcript).splitlines()[-5:]))
-    hold.close()
+    hold.close(); lock.unlink()
     return 66 if wrote else 67 if code is None else code
 
 
@@ -1125,7 +1125,7 @@ def probe(argv, env=None, timeout=10, stdin_text=None, whole=False):
         so, se = p.communicate(stdin_text, timeout)
     except subprocess.TimeoutExpired:
         kill_tree(p)                             # 2026-12-03: run() ended cmd.exe alone at the limit, then waited on the pipes that codex.CMD's child held (35.2 s, not 10); the tree is found while cmd.exe lives (Opus pre-review F1)
-        return None, "timed out after 10 s"
+        return None, f"timed out after {timeout} s"   # Astra diff r1 F7: an update's limit is 600 s
     out = so if whole and not p.returncode else (so + se).strip()   # P11: agy models' rows are standard output, as printed; a line on standard error is no row (Sol F7, Astra F9); unstripped, so no row moves to a line start (Astra F29)
     return p.returncode, out if whole else out.splitlines()[0] if out else ""
 
@@ -1351,9 +1351,9 @@ def doctor(args):
     known = Path.home() / ".claude" / "plugins" / "known_marketplaces.json"   # 2026-09-23: the cached copy is no git checkout, so /parsec:doctor always said STALE
     try:
         src = Path(read_json(known)[mkt or "parsec"]["installLocation"])   # the marketplace stays registered when Claude Code's plugin is removed (Sol diff r1 F3)
-        head = git(["rev-parse", "HEAD"], src).stdout.strip() if src.is_dir() else ""
+        head = git(["rev-parse", "HEAD"], src).stdout.strip() if (clone := src.is_dir()) else ""
     except Exception:                            # no marketplace record, or a malformed one (2026-09-23 pre-review)
-        head = ""
+        head, clone = "", False
     if not head:                                 # part two B18: the source's head, never PLUGIN's, which is Codex's or Antigravity's own clone when the doctor runs there
         code, line = probe(["git", "ls-remote", PARSEC_SOURCE, "HEAD"], env=child_env())
         head = line.split()[0] if code == 0 and re.fullmatch(r"[0-9a-f]{40}\tHEAD", line) else None   # None: offline, a timeout, no such source
@@ -1397,8 +1397,8 @@ def doctor(args):
         code, msg = probe(CLAUDE + ["update"], timeout=600, env=child_env())   # part two B19: no stray key reaches an update either
         print(f"- **update Claude Code:** exit {code}, {msg}")
         for k, cli in (("claude", CLAUDE), ("codex", ccmd), ("agy", acmd)):
-            if k == "claude" and entry or k in hosts:
-                for tail in HOST_UPDATES[k]:
+            if k == "claude" and (entry or clone) or k in hosts:   # Astra diff r1 F2: the marketplace the rows compare with is refreshed, the plugin only when installed
+                for tail in [t for t, on in zip(HOST_UPDATES[k], (clone or entry, entry)) if on] if k == "claude" else HOST_UPDATES[k]:
                     code, msg = probe(cli + tail, timeout=600, env=child_env())
                     print(f"- **update {HOSTS[k][0]} plugin:** exit {code}, {msg}")
             if k == "codex" and k in hosts:      # Brandon, Q-T B: an upgrade drops Codex's trust in parsec's hooks (C1)
