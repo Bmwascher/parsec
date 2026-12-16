@@ -1,7 +1,7 @@
 """Tests for tools/parsec.py, each standing on a recorded failure (step 5 of the rethink, rows 1 to 17).
 The fake CLI is evals/tests/fake_cli.py; no model call, no network. Rows that need junctions or
 taskkill run on Windows only."""
-import importlib.util, json, os, pytest, shutil, stat, subprocess, sys, time, uuid
+import hashlib, importlib.util, json, os, pytest, shutil, stat, subprocess, sys, tempfile, time, uuid
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
@@ -1225,13 +1225,13 @@ def test_author_outside_claude_code(env):            # any-driver part two B4 to
     logged = json.loads((e.tmp / "env.jsonl").read_text(encoding="utf-8").splitlines()[-1]); assert logged["PARSEC_LANE"] == "1" and not {"ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "GEMINI_API_KEY", "META_API_KEY", "CODEX_HOME"} & set(logged["names"])   # B17, C10 (Opus pre-review F5)
     e.mp.delenv("FAKE_WRITE"); assert au()[0] == 0 and last("--resume") == sid and "--session-id" not in e.calls()[-1] and stdin() == TRICKY.encode("utf-8") and rec(k := next(n))["resumed"] and f"author r{k}: spec.md unchanged" in e.ledger()   # B5
     assert au("--fresh")[0] == 0 and last("--session-id") != sid and stdin().startswith(body.encode()); k = next(n)
-    for target in ("sub/spec.md", "other.md", f"rounds/author-r{k + 3}/prompt.md", f"rounds/author-r{k + 4}/new.txt", "../../code.txt"):   # B6: nothing in the session file names it, so every change is the author's, with the warning
+    for target in (f"rounds/author-r{k + 5}.lock", "sub/spec.md", f"rounds/author-r{k + 3}/prompt.md", f"rounds/author-r{k + 4}/new.txt", "../../code.txt"):   # B6: nothing in the session file names it, so every change is the author's, with the warning
         e.mp.setenv("FAKE_WRITE", target); code, out = au("--fresh"); k = next(n)
-        assert code == 66 and "the author wrote outside spec.md" in out and "never discard them" in out and "session file was not read" in out and rec(k)["wrote"] and "WROTE-FILES" in e.ledger().splitlines()[-1] and (e.feat / target).exists() and all(Path(target).name in x for x in (out, json.dumps(rec(k)["wrote"]), e.ledger().splitlines()[-1])), (target, out)   # Astra diff r1 F4
-    git("checkout", "--", "code.txt", cwd=e.repo); e.mp.delenv("FAKE_WRITE")
+        assert code == 66 and "the author wrote outside spec.md" in out and "never discard them" in out and "session file was not read" in out and rec(k)["wrote"] and "WROTE-FILES" in e.ledger().splitlines()[-1] and (e.feat / target).exists() and all((Path(target).name if target.startswith("..") else target) in x for x in (out, json.dumps(rec(k)["wrote"]), e.ledger().splitlines()[-1])), (target, out)   # Astra diff r1 F4, r2 F4: the entry with its folder
+    git("checkout", "--", "code.txt", cwd=e.repo); e.mp.delenv("FAKE_WRITE"); assert (e.feat / "rounds" / f"author-r{k}.lock").read_bytes() == b"written by the reviewer\n"   # Astra diff r2 F11: a later run deletes no feature-folder file
     e.mp.setenv("FAKE_DELETE", str(e.feat / "notes.md")); assert (r := au("--fresh"))[0] == 66 and "notes.md (removed)" in r[1]; e.mp.delenv("FAKE_DELETE"); k = next(n); (e.feat / "notes.md").write_text("n\n", encoding="utf-8")
-    (left := e.feat / "rounds" / f"author-r{k + 1}").mkdir(); h = open(left.with_name(left.name + ".lock"), "wb"); assert (r := au("--fresh"))[0] == 64 and "is still running" in r[1] and not left.with_name(left.name + ".dead1").exists(); h.close(); assert au("--fresh")[0] == 0 and (left.parent / f"author-r{k + 1}.dead1").is_dir() and rec(k := next(n))["round"] == k   # B9: a run ended mid-way
-    e.mp.setenv("FAKE_WRITE", f"rounds/author-r{k + 1}/record.json"); assert au("--fresh")[0] == 66 and (d := e.feat / "rounds" / f"author-r{(k := next(n))}" / "record.json.dead1").read_bytes() == b"written by the reviewer\n" and any("record.json.dead1" in w for w in rec(k)["wrote"])   # B6, Astra design r1 F1
+    (left := e.feat / "rounds" / f"author-r{k + 1}").mkdir(); h = open(Path(tempfile.gettempdir()) / f"parsec-author-{hashlib.sha256(os.path.normcase(left.resolve()).encode()).hexdigest()[:16]}.lock", "wb"); assert (r := au("--fresh"))[0] == 64 and "is still running" in r[1] and not left.with_name(left.name + ".dead1").exists(); h.close(); assert au("--fresh")[0] == 0 and (left.parent / f"author-r{k + 1}.dead1").is_dir() and rec(k := next(n))["round"] == k; m = pytest.MonkeyPatch(); m.setattr(parsec, "records", lambda fdir, real=parsec.records: real(fdir)[:-1]); r = au("--fresh"); m.undo(); assert r[0] == 64 and "ended while this run read the records" in r[1] and (left / "record.json").is_file() and not (left.parent / f"author-r{k}.dead2").exists()   # B9: a run ended mid-way; Q-G2: a run that holds the lock; Astra diff r2 F10: a round that ended after this run chose it
+    e.mp.setenv("FAKE_WRITE", f"rounds/author-r{k + 1}/Record.json"); assert au("--fresh")[0] == 66 and (d := e.feat / "rounds" / f"author-r{(k := next(n))}" / "record.json.dead1").read_bytes() == b"written by the reviewer\n" and any("record.json.dead1" in w for w in rec(k)["wrote"])   # B6, Astra design r1 F1
     with pytest.MonkeyPatch.context() as m:
         m.setattr(parsec.os, "replace", lambda *x: (_ for _ in ()).throw(OSError("ended"))); old = (d.parent / "record.json").read_bytes()
         with pytest.raises(OSError): parsec.write_json(d.parent / "record.json", {"x": 1})

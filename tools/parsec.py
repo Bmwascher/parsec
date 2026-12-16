@@ -868,14 +868,14 @@ def author(args):
     mine = [r for r in records(fdir) if r.get("kind") == "author"]
     n, last = 1 + max((r["round"] for r in mine), default=0), None if args.fresh or not mine else mine[-1].get("session")
     session, resumed, folder = last or str(uuid.uuid4()), bool(last), fdir / "rounds" / f"author-r{n}"
-    folder.parent.mkdir(exist_ok=True)
     try:                                         # Q-G2 A (Sol diff F2, Astra diff r1 F1): a live run's lock is held open, so Windows refuses its deletion; of two runs started at once only one creates it
-        (lock := folder.with_name(folder.name + ".lock")).unlink(missing_ok=True)
+        (lock := Path(tempfile.gettempdir()) / f"parsec-author-{hashlib.sha256(os.path.normcase(folder.resolve()).encode()).hexdigest()[:16]}.lock").unlink(missing_ok=True)   # outside the feature folder, so never a file the author check names (Astra diff r2 F11)
         hold = open(lock, "xb")                  # held until the record is written
     except (PermissionError, FileExistsError) as e:
         raise Exit(64, f"author r{n} is still running in {folder} (another author command of this feature): wait for it to end") from e
+    if (folder / "record.json").exists(): hold.close(); raise Exit(64, f"author r{n} ended while this run read the records: run it again")   # Astra diff r2 F10: a round chosen before the lock
     if folder.exists(): dead_rename(folder)      # B9: a run the host or Brandon ended left no record.json
-    folder.mkdir()
+    folder.mkdir(parents=True)
     sent = Path(args.prompt).read_bytes()
     if not resumed:                              # the body names templates/spec.md "in this plugin's folder"
         sent = f"{read_text(PLUGIN / 'agents' / 'author.md').split('---', 2)[2].strip(chr(10))}\n\nThis plugin's folder: {PLUGIN}\n\n".encode() + sent
@@ -897,7 +897,7 @@ def author(args):
     others = [l for l, _ in changes if l not in wrote]   # K5: another phase, the driver or Brandon changed it during the run
     if (rec := folder / "record.json").exists():  # K4: another process wrote it (B6); its bytes are kept for Brandon
         k = dead_rename(rec)
-        wrote, others = [[l.replace("/record.json ", f"/record.json.dead{k} ", 1) if l.startswith(f"rounds/author-r{n}/record.json ") else l for l in x] for x in (wrote, others)]
+        wrote, others = [[f"rounds/author-r{n}/record.json.dead{k} " + l.partition(" ")[2] if l.casefold().startswith(f"rounds/author-r{n}/record.json ") else l for l in x] for x in (wrote, others)]   # any case, as Windows reads it (Astra diff r2 F12)
     write_json(rec, {"kind": "author", "round": n, "agent": agent, "model": model, "effort": effort, "session": session, "resumed": resumed, "driver": drv[0], "start": t0, "end": stamp(),
                      "seconds": secs, "cli_exit": code, "timeout": code is None, "spec_changed": spec_changed, "wrote": wrote, "others": others})   # no verdict: verify, prepare and collect read nothing new
     said, warnings = "changed" if spec_changed else "unchanged", []
