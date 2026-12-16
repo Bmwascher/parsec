@@ -375,7 +375,7 @@ After the build, the reviewers below look at the diff in order:
 An unrefuted blocking finding anywhere in the gate is fixed by the session, on a designed feature as a build step with its failing test first, unless the session reads it as a known limit: then it goes to you. One refuted as "not reachable" gets no code. A known limit gets no code either, and its line goes where `setup` says: one line in your project's list, or, with no list configured or a result nothing shows, a ledger line and no commit. Only the commit that the final PASS names is ever merged.
 
 > [!WARNING]
-> **A gate in which no cross-vendor lane gave a verdict since its start or restart is degraded, never a PASS**, except a small change in bounded work: one you can judge from the diff alone, 20 or fewer changed lines in 2 or fewer files (test files count only toward the lines), no new or changed API call, hook, event handler or timing, and no Critical or Important in any Opus pre-review round. The driver records why in the ledger, and the Fable last look still runs. A Critical or Important in that last look makes it not small: after the answer, a fix or a refutation, the chain runs on the head it leaves, then Fable's confirming question. A gate with codex down stays full when Neon, or a codex lane before codex went down, gave a verdict since the gate's start or restart; with no such verdict from any cross-vendor lane it is recorded as degraded and the finish report says so. A verdict counts as cross-vendor only when its model comes from a company other than that of every model that drove the gate since its start or restart, so under Codex only Neon counts, and under Antigravity on Gemini only Sol and Astra.
+> **A gate in which no cross-vendor lane gave a verdict since its start or restart is degraded, never a PASS**, except a small change in bounded work: one you can judge from the diff alone, 20 or fewer changed lines in 2 or fewer files (test files count only toward the lines), no new or changed API call, hook, event handler or timing, and no Critical or Important in any Opus pre-review round. The driver records why in the ledger, and the Fable last look still runs. A Critical or Important in that last look makes it not small: after the answer, a fix or a refutation, the chain runs on the head it leaves, then Fable's confirming question. A verdict counts as cross-vendor only when its model comes from a company other than that of every model that drove the gate since its start or restart. With the three standard lanes on their own models and one driver, that is all three under Claude Code, only Neon under Codex, and only Sol and Astra under Antigravity on Gemini. So with Claude Code driving, a gate with codex down stays full when Neon, or a codex lane before codex went down, gave a verdict since the gate's start or restart; a gate with no such verdict is recorded as degraded and the finish report says so.
 
 ### Panels and polls
 
@@ -512,7 +512,7 @@ The plugin stays lean because its size limits fail the build. An addition that w
 |---|---|
 | `tools/parsec.py` | 1,331 lines |
 | `tools/hooks.py` | 116 lines |
-| All tests | 1,783 lines |
+| All tests | 1,789 lines |
 | The frozen checkers | 522 lines |
 | All skill, template, agent and model prose | 15,973 words |
 | Any one skill | 2,552 words |

@@ -159,7 +159,10 @@ def driver_model(key, given):
     if key == "codex":
         f = codex_session_file(os.environ.get("CODEX_THREAD_ID"))   # the turn's model, never config.toml's default, which /model leaves behind
         where = f"Codex's rollout file {f}" if f else f"no rollout file for CODEX_THREAD_ID under {Path.home() / '.codex' / 'sessions'}"
-        read = (re.findall(r'"model":\s*"([^"]+)"', read_text(f)) or [None])[-1] if f else None
+        try:                                     # Sol diff r1 F1: an unreadable rollout is an unread model (B7), never a raise past --driver-model or a seat
+            read = (re.findall(r'"model":\s*"([^"]+)"', read_text(f)) or [None])[-1] if f else None
+        except OSError:
+            read = None
     else:
         db = Path(os.environ.get("ANTIGRAVITY_APP_DATA_DIR", "")) / "conversations" / f"{os.environ.get('ANTIGRAVITY_CONVERSATION_ID', '')}.db"
         where = f"Antigravity's conversation database {db}, newest gen_metadata row"
@@ -599,7 +602,7 @@ def muse_argv(row, session):
 
 def seat_argv(model, effort, session, resumed, read):   # C7: --effort; C8: an --add-dir per folder context.md names, as the file tools reach no other
     return [program({"command": CLAUDE}), *CLAUDE[1:], *SEAT_FLAGS, "--model", model, "--effort", effort, "--resume" if resumed else "--session-id", session,
-            *[a for d in sorted({str(p if p.is_dir() else p.parent) for p in read}) for a in ("--add-dir", d)]]
+            *[a for d in sorted({str(p if p.is_dir() else p.parent) for p in read if p.exists()}) for a in ("--add-dir", d)]]   # Sol diff r1 F2: a mistyped --reference child grants nothing, never its parent
 
 
 def icon_files(roots):   # each root a file or a folder; 2026-12-05 P3, P5: the Neon lane denies each such file by its exact path, as agy matched no glob (P2)
@@ -686,8 +689,9 @@ def prepare(args, launch):
         raise Exit(64, "under Claude Code the opus and fable seats are subagents: round prepare, then dispatch the agent" if launch else f"under {drv[1]} the opus and fable seats run as lanes: round run --lane {args.lane}")
     dm, cli, swap = driver_model(drv[0], args.driver_model), args.lane in CLI_LANES, None
     if cli:                                      # before anything is written
-        try:
-            *swap, swapped = lane_model(args.lane, row := lane_row(args.lane), drv[0], *dm[:2], "neon" if args.lane == codex_lane else None)
+        row = lane_row(args.lane)
+        try:                                     # Sol diff r1 F5: only lane_model's refusal falls back, never a missing row
+            *swap, swapped = lane_model(args.lane, row, drv[0], *dm[:2], "neon" if args.lane == codex_lane else None)
         except Exit:
             if named or dm[0] is None:           # only the match refusal of an unnamed run falls back; an unread model never does
                 raise
