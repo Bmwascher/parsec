@@ -1204,7 +1204,7 @@ def test_author_outside_claude_code(env):            # any-driver part two B4 to
     e, n = env, iter(range(1, 99))
     (p := e.tmp / "prompt.md").write_bytes(TRICKY.encode("utf-8")); (e.tmp / "refs").mkdir(); (e.feat / "sub").mkdir(); (e.feat / "notes.md").write_text("n\n", encoding="utf-8")
     with open(e.repo / ".claude" / "parsec.toml", "a", encoding="utf-8") as f: f.write(f'[[context]]\npath = "{(e.tmp / "refs").as_posix()}"\nrole = "reference-code"\n')
-    for k, v in (("FAKE_STDOUT", "Wrote the spec.\n"), ("FAKE_STDIN_COPY", str(e.tmp / "stdin.bin")), ("FAKE_ENV_LOG", str(e.tmp / "env.jsonl")), ("ANTHROPIC_API_KEY", "k"), ("GEMINI_API_KEY", "g")): e.mp.setenv(k, v)
+    for k, v in (("FAKE_STDOUT", "Wrote the spec.\n"), ("FAKE_STDIN_COPY", str(e.tmp / "stdin.bin")), ("FAKE_ENV_LOG", str(e.tmp / "env.jsonl")), ("ANTHROPIC_API_KEY", "k"), ("ANTHROPIC_AUTH_TOKEN", "t"), ("GEMINI_API_KEY", "g"), ("META_API_KEY", "m"), ("CODEX_HOME", str(e.tmp / "ch"))): e.mp.setenv(k, v)
     au = lambda *x, feature="09-22-x": run(e, "author", "--feature", feature, "--prompt", str(p), "--driver", "codex", *x)
     last, rec = lambda flag: (a := e.calls()[-1])[a.index(flag) + 1], lambda k, fdir=e.feat: json.loads((fdir / "rounds" / f"author-r{k}" / "record.json").read_text(encoding="utf-8"))
     body, stdin = parsec.read_text(REPO / "agents" / "author.md").split("---", 2)[2].strip("\n"), lambda: (e.tmp / "stdin.bin").read_bytes()
@@ -1219,7 +1219,7 @@ def test_author_outside_claude_code(env):            # any-driver part two B4 to
     assert {a[i + 1] for i, x in enumerate(a) if x == "--add-dir"} == {str(e.repo.resolve()), str((e.repo / "docs").resolve()), str(REPO), str((e.tmp / "refs").resolve())} and stdin() == f"{body}\n\nThis plugin's folder: {REPO}\n\n".encode() + TRICKY.encode("utf-8")
     r1 = rec(k); assert (r1["kind"], r1["agent"], r1["session"], r1["resumed"], r1["driver"], r1["spec_changed"], r1["wrote"], r1["others"], r1["cli_exit"]) == ("author", "author", sid, False, "codex", True, [], [], 0) and "verdict" not in r1
     assert f"author r{k}: spec.md changed, rounds\\author-r{k}\\reply.md" in e.ledger() and out.startswith("Wrote the spec.\n") and f"Author R{k}: spec.md changed · cli exit 0 · " in out and f"fresh session {sid}" in out, out
-    logged = json.loads((e.tmp / "env.jsonl").read_text(encoding="utf-8").splitlines()[-1]); assert logged["PARSEC_LANE"] == "1" and not {"ANTHROPIC_API_KEY", "GEMINI_API_KEY"} & set(logged["names"])   # B17, C10
+    logged = json.loads((e.tmp / "env.jsonl").read_text(encoding="utf-8").splitlines()[-1]); assert logged["PARSEC_LANE"] == "1" and not {"ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "GEMINI_API_KEY", "META_API_KEY", "CODEX_HOME"} & set(logged["names"])   # B17, C10 (Opus pre-review F5)
     e.mp.delenv("FAKE_WRITE"); assert au()[0] == 0 and last("--resume") == sid and "--session-id" not in e.calls()[-1] and stdin() == TRICKY.encode("utf-8") and rec(k := next(n))["resumed"] and f"author r{k}: spec.md unchanged" in e.ledger()   # B5
     assert au("--fresh")[0] == 0 and last("--session-id") != sid and stdin().startswith(body.encode()); k = next(n)
     for target in ("sub/spec.md", "other.md", f"rounds/author-r{k + 3}/prompt.md", f"rounds/author-r{k + 4}/new.txt", "../../code.txt"):   # B6: nothing in the session file names it, so every change is the author's, with the warning

@@ -890,7 +890,7 @@ def author(args):
         (f"{r} ({'added' if r not in files else 'removed' if r not in after else 'changed'})", fdir / r) for r in sorted(files.keys() | after.keys()) if r != "spec.md" and files.get(r) != after.get(r)]
     norm, spec_changed, calls = lambda p: os.path.normcase(os.path.realpath(p)), files.get("spec.md") != after.get("spec.md"), author_calls(session, start)
     named = None if calls is None or spec_changed and norm(fdir / "spec.md") not in {norm(fdir / c) for c in calls} else {norm(fdir / c) for c in calls}   # K4: no call can be told apart, so every change counts as the author's
-    wrote = [l for l, p in changes if named is None or any(c == norm(p) or l.endswith("/") and c.startswith(norm(p) + os.sep) for c in named)]   # git lists an ignored folder as one entry
+    wrote = [l for l, p in changes if named is None or norm(p) in named]   # with --untracked-files=all git lists each file of an ignored folder on its own line (Opus pre-review F2)
     others = [l for l, _ in changes if l not in wrote]   # K5: another phase, the driver or Brandon changed it during the run
     if (rec := folder / "record.json").exists():  # K4: another process wrote it (B6); its bytes are kept for Brandon
         k = dead_rename(rec)

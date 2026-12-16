@@ -550,7 +550,7 @@ The plugin cache is keyed on the version string, so a missed bump means a stale 
 1. Add a `## vX.Y.Z (date)` section at the top of [`CHANGELOG.md`](CHANGELOG.md), written in plain STE-checked English.
 2. Bump `version` in [`.claude-plugin/plugin.json`](.claude-plugin/plugin.json) as the **last commit before the Fable last look**.
 3. After the merge to `main`, the release workflow tags the version and publishes its changelog section. A push that doesn't change the version releases nothing.
-4. After the push, refresh parsec on every installed host with the repository's own tool, never an installed copy (one release behind, it may refresh Claude Code alone), then confirm in its table that each installed commit matches the repository head:
+4. After the push, refresh parsec on every installed host with the repository's own tool, never an installed copy (one release behind, it may refresh no plugin at all), then confirm in its table that each installed commit matches the repository head:
 
    ```powershell
    python tools/parsec.py doctor --update
