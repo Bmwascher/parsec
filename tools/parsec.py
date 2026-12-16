@@ -1365,7 +1365,7 @@ def doctor(args):
     code, ver = probe(CLAUDE + ["--version"], env=child_env())
     out += [f"- {'🟢' if code == 0 else '🔴'} **Claude Code:** {ver}" + freshness(code == 0, ver, CLAUDE_LATEST), f"- {conf}"]
     hosts = {k: rec for k in ("codex", "agy") if (rec := host_install(k))}
-    ccmd, acmd = rows.get("sol", {}).get("command", ["codex"]), rows.get("neon", {}).get("command", ["agy"])   # read once, before any refresh replaces PLUGIN's lanes.toml (C10, C15)
+    ccmd, acmd = (rows[n]["command"] if k in hosts else None for k, n in (("codex", "sol"), ("agy", "neon")))   # read once, before any refresh replaces PLUGIN's lanes.toml (C10, C15)
     for k, cli in (("codex", ccmd), ("agy", acmd)):
         if k in hosts:
             code, ver = probe(cli + ["--version"], env=child_env())
