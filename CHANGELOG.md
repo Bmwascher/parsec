@@ -2,6 +2,19 @@
 
 Newest first. Each section opens with plain words for the user; the detail follows.
 
+## v0.1.66 (2026-12-16)
+
+You can now run the diff gate from a Codex or an Antigravity session, not only from Claude Code. The gate is the same on each host: the Opus pre-review, then Neon, Sol and Astra, then the Fable last look. The tool finds the host by itself. This is part one of two. The design debate and the hook guards outside Claude Code come in part two.
+
+- The tool reads its environment to find the host: `CLAUDECODE`, `CODEX_THREAD_ID` or `ANTIGRAVITY_AGENT`. Each pre-flight shows the host on its first line. If the tool cannot find one host, it stops and asks for `--driver claude`, `codex` or `agy`.
+- Under Codex or Antigravity, the tool reads the model of the session. Codex keeps it in its rollout file, and Antigravity in its conversation database. If the tool cannot read the model, a lane round stops and asks for `--driver-model`.
+- If the model of a lane is the same as the model of the session, the lane runs the alternate model in its `lanes.toml` row. Only Neon has an alternate, `gemini-4-carbon-high`. Sol and Astra have none, so the driver skips their slot. An unnamed review then runs on Neon. The Carbon pre-flight is green on agy 1.5.31.
+- Outside Claude Code, `round run --lane opus` and `round run --lane fable` run the two reviewer seats on `claude -p`. The seat can only read files, and it starts without your `CLAUDE.md`, plugins or hooks. Inside Claude Code the seats stay agents, as before.
+- A verdict counts as cross-vendor only if its model comes from a company other than each model that drove the gate. The debate skill gives this rule. The skill also has a new part for Codex and Antigravity drivers. In it, an Antigravity driver runs each parsec command outside its sandbox.
+- The tool removes `ANTHROPIC_API_KEY` and `ANTHROPIC_AUTH_TOKEN` from each command it starts. In `claude -p`, either one comes before your login.
+- `--fast` now applies only to Sol and Astra.
+- The test limit is now 1,794 lines (was 1,697). The word limits are now 2,552 for one skill (was 1,850) and 15,973 in all (was 15,000). The debate skill holds the new rules, and `models/carbon.md` is new.
+
 ## v0.1.65 (2026-12-11)
 
 The Astra lane now runs GPT-6.3 Astra. Before, it ran GPT-6.2 Astra. Astra is the third reviewer of each gate's chain, after Neon and Sol. The Sol lane did not change, because there is no Sol 6.3.
