@@ -1,7 +1,7 @@
 """Tests for tools/parsec.py, each standing on a recorded failure (step 5 of the rethink, rows 1 to 17).
 The fake CLI is evals/tests/fake_cli.py; no model call, no network. Rows that need junctions or
 taskkill run on Windows only."""
-import importlib.util, json, os, pytest, shutil, stat, subprocess, sys, time, uuid
+import hashlib, importlib.util, json, os, pytest, shutil, stat, subprocess, sys, tempfile, time, uuid
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
@@ -65,11 +65,13 @@ def env(tmp_path, monkeypatch):
     monkeypatch.setattr(parsec, "CLAUDE", [sys.executable, str(FAKE)])   # never the real claude, whose update would install
     monkeypatch.setattr(parsec, "CLAUDE_LATEST", None, raising=False)    # no lookup for Claude Code; raising=False lets the new doctor test run red on the base tool, and test_doctor_stale_install's exact Claude Code row catches a renamed constant
     monkeypatch.setattr(parsec, "POLL_SECONDS", 0.05)
+    monkeypatch.setattr(parsec, "PARSEC_SOURCE", str(repo), raising=False)   # part two B18: every doctor test stays offline
+    monkeypatch.setattr(parsec, "RPC_SECONDS", 2, raising=False)
     log = tmp_path / "calls.jsonl"
     monkeypatch.setenv("FAKE_LOG", str(log))
     monkeypatch.setenv("FAKE_STDOUT", "OpenAI Codex v9.9.9\n--------\nsession id: 01a0c9a2-0000-4000-8000-000000000001\n--------\n")
     monkeypatch.setenv("FAKE_REPLY", "Summary.\n\nVERDICT: FIX\n")
-    for k in ("FAKE_EXIT", "FAKE_VERSION_EXIT", "FAKE_USAGE", "FAKE_USAGE_EXIT", "FAKE_SLEEP", "FAKE_WRITE", "FAKE_STDERR", "FAKE_STDIN_COPY", "FAKE_ENV_DUMP", "FAKE_CHILD_PID_FILE", "CLAUDE_CODE_ENTRYPOINT",   # FAKE_VERSION_EXIT: none from the runner's environment (Sol R5 F3, Astra F35)
+    for k in ("FAKE_DELETE", "FAKE_SESSION", "FAKE_ENV_LOG", "FAKE_RPC", "PARSEC_LANE", "FAKE_EXIT", "FAKE_VERSION_EXIT", "FAKE_USAGE", "FAKE_USAGE_EXIT", "FAKE_SLEEP", "FAKE_WRITE", "FAKE_STDERR", "FAKE_STDIN_COPY", "FAKE_ENV_DUMP", "FAKE_CHILD_PID_FILE", "CLAUDE_CODE_ENTRYPOINT",   # FAKE_VERSION_EXIT: none from the runner's environment (Sol R5 F3, Astra F35)
               "CODEX_THREAD_ID", "ANTIGRAVITY_AGENT", "ANTIGRAVITY_APP_DATA_DIR", "ANTIGRAVITY_CONVERSATION_ID", "CODEX_COMPANION_SESSION_ID", "CODEX_COMPANION_TRANSCRIPT_PATH"):   # any-driver: the host markers and model sources, as the runner's own host set them
         monkeypatch.delenv(k, raising=False)
     monkeypatch.setenv("CLAUDECODE", "1")   # any-driver: every test runs as a Claude Code driver unless it says otherwise
@@ -194,7 +196,7 @@ def test_neon_arguments_reply_and_session(env):
     assert code == 0 and "### 🟢 Neon R1 Design Round: PASS" in out and (folder / "agy.json").is_file() and (folder / "agy.log").is_file(), out
     assert a[a.index("-p") + 1] == "Read the file .parsec/brief.md and follow it exactly." and a[a.index("--model") + 1] == "gemini-4-neon-high" and a[a.index("--output-format") + 1] == "json" and a[a.index("--add-dir") + 1] == str(tree.resolve()) and a[a.index("--log-file") + 1] == str((folder / "agy.log").resolve()) and "--mode" not in a and "--conversation" not in a   # P4: no mode, auto with the deny rules
     assert a[a.index("--settings") + 1] == str((folder / "agy-settings.json").resolve()) and (perms := json.loads((folder / "agy-settings.json").read_text(encoding="utf-8"))["permissions"])["allow"] == [f"read_file({p.resolve().as_posix()})" for p in (e.repo / "AGENTS.md", e.tmp / "look", e.tmp / "refs" / "mod")] and perms["deny"][:5] == ["write_file(*)", "command(*)", "read_url(*)", "execute_url(*)", "mcp(*)"] and sorted(perms["deny"][5:]) == sorted([f"read_file({p.resolve().as_posix()})" for p in (tree / "Media" / "Halo.tga", tree / ".parsec" / "evidence" / "1-Shot.tga", e.tmp / "look" / "sub" / "Cursor.cur")]), a   # Sol diff r1 F2: the argument list, as perms is unbound when the path clause fails; C7: a path context.md names outside the tree was soft-denied without its rule; 2026-12-05 P3, P5: one exact rule per icon-typed file, in the tree, its evidence or a folder read outside it (P2: agy matched no glob); Opus pre-review F1: in a file, as a reference folder held 1,936 (P8); Neon diff r1 F1: the five standing rules first, where agy_reply reads them in a log cut at 15,000 characters
-    assert "GEMINI_API_KEY" not in (child := json.loads((e.tmp / "env.json").read_text(encoding="utf-8"))) and child["AGY_CLI_DISABLE_AUTO_UPDATE"] == "true" and child["NO_COLOR"] == "1"
+    assert "GEMINI_API_KEY" not in (child := json.loads((e.tmp / "env.json").read_text(encoding="utf-8"))) and child["AGY_CLI_DISABLE_AUTO_UPDATE"] == "true" and child["NO_COLOR"] == "1" and child["PARSEC_LANE"] == "1"   # part two B17
     assert (folder / "reply.md").read_text(encoding="utf-8") == "Summary.\n\nVERDICT: PASS\n" and (rec := e.record("design", 1, "neon"))["session"] == "aa62064a-0000-4000-8000-000000000001" and rec["verdict"] == "PASS" and rec["resumed"] is False and "- your lane, Neon: read with your file tools only; you have no shell" in (tree / ".parsec" / "context.md").read_text(encoding="utf-8")
     assert rnd(e, 2, "neon")[0] == 0 and (a := e.calls()[-1])[a.index("--conversation") + 1] == "aa62064a-0000-4000-8000-000000000001" and e.record("design", 2, "neon")["resumed"] is True and "CONTINUITY:" in (e.feat / "rounds" / "design-r2-neon" / "brief.md").read_text(encoding="utf-8") and len(json.loads(Path(a[a.index("--settings") + 1]).read_text(encoding="utf-8"))["permissions"]["allow"]) == 2   # no --reference, no reference rule (Sol R2 F5)
     assert rnd(e, 3, "neon", "design", "--fresh")[0] == 0 and "--conversation" not in e.calls()[-1]
@@ -592,7 +594,7 @@ def test_doctor_stale_install(env):
     e.mp.setattr(parsec, "PLUGIN", e.tmp / "cache-copy")
     assert "🟢 **plugin install:** 0.1.0 at " in run(e, "doctor")[1]
     plug.joinpath("known_marketplaces.json").write_text("[]", encoding="utf-8")
-    assert "repo head unknown" in run(e, "doctor")[1]               # a malformed marketplace file falls back, never a traceback
+    assert "🟢 **plugin install:** 0.1.0 at " in run(e, "doctor")[1]   # a malformed marketplace file falls back to the source's head (part two B18), never a traceback
     inst([])
     assert run(e, "doctor")[0] == 0                                 # 2026-09-23 pre-review: an empty entry crashed every command
     plug.joinpath("installed_plugins.json").write_text("[]", encoding="utf-8")
@@ -621,14 +623,14 @@ def test_doctor_stale_install(env):
     code, out = run(e, "doctor", "--update")
     assert code == 0 and [c for c in e.calls() if c[:1] == ["update"]] == [["update"], ["update"], ["update", "agy"], ["update", "muse"]]   # 2026-09-22 review: codex updated twice; Claude Code first
     dump = json.loads((e.tmp / "env.json").read_text(encoding="utf-8"))
-    assert dump["AGY_CLI_DISABLE_AUTO_UPDATE"] == "true" and dump["MUSE_SYNC_UPDATE"] == "1" and "- **update Claude Code:** exit 0" in out   # 2026-10-12: muse has no update subcommand; its launcher updates in the foreground
+    assert dump["AGY_CLI_DISABLE_AUTO_UPDATE"] == "true" and dump["MUSE_SYNC_UPDATE"] == "1" and "MUSE_NO_AUTO_UPDATE" not in dump and dump["PARSEC_LANE"] == "1" and "- **update Claude Code:** exit 0" in out   # 2026-10-12: muse has no update subcommand; its launcher updates in the foreground
     k = len(e.calls()); assert run(e, "doctor", "--update", "--driver", "codex", "--driver-model", "x") == (code, out) and [c for c in e.calls()[k:] if c[:1] == ["update"]] == [["update"], ["update"], ["update", "agy"], ["update", "muse"]]   # any-driver B5: the table and --update ignore both overrides (S4)
     e.mp.setattr(parsec, "CLAUDE", ["parsec-no-such-claude"])        # Brandon, 2026-10-16: "it should check and update the Claude code cli"
     assert "\n- 🔴 **Claude Code:** parsec-no-such-claude not found on PATH\n" in run(e, "doctor")[1]
     (e.home / ".config" / "muse").mkdir(parents=True); (e.home / ".config" / "muse" / "auth.json").write_text("{}", encoding="utf-8"); (e.wt / "t1").mkdir()
     e.mp.setattr(parsec, "CLAUDE_LATEST", new.as_uri())                # a red row makes no lookup, so its row gets no tail
     out = run(e, "doctor")[1]                                       # 2026-10-17: one row per CLI (Brandon); a CLI behind its latest release read green
-    assert "\n- 🟢 codex-cli 0.159.2, Logged in using ChatGPT: astra (a, high), sol (s, high)\n  - 🟡 behind: 0.159.2 installed, 0.163.0 is out\n" in out and "\n- 🟢 codex-cli 0.159.2, login in the first run's log: neon (g, high) · latest unknown\n" in out and "\n- 🟢 codex-cli 0.159.2, auth.json present: muse (m, high) · latest unknown\n" in out and "\n- 🔴 **Claude Code:** parsec-no-such-claude not found on PATH\n- 🟢 **config:** ok\n\n**Lane CLIs**\n" in out and "\n\nnext: run /parsec:doctor update: a CLI above is behind its latest release\nstale: this tool is parsec 0.0.9" in out, out
+    assert "\n- 🟢 codex-cli 0.159.2, Logged in using ChatGPT: astra (a, high), sol (s, high)\n  - 🟡 behind: 0.159.2 installed, 0.163.0 is out\n" in out and "\n- 🟢 codex-cli 0.159.2, login in the first run's log: neon (g, high) · latest unknown\n" in out and "\n- 🟢 codex-cli 0.159.2, auth.json present: muse (m, high) · latest unknown\n" in out and "\n- 🔴 **Claude Code:** parsec-no-such-claude not found on PATH\n- 🟢 **config:** ok\n\n**Lane CLIs**\n" in out and "\n\nnext: run the doctor's update (`/parsec:doctor update` in Claude Code, `doctor --update` elsewhere): a CLI above is behind its latest release\nstale: this tool is parsec 0.0.9" in out, out
     (same := e.tmp / "same.json").write_text('{"version": "0.159.2-R2"}', encoding="utf-8")   # current: only a build suffix differs, as a muse -R release
     e.mp.setattr(parsec, "CLAUDE", [sys.executable, str(FAKE)]); e.mp.setattr(parsec, "CLAUDE_LATEST", same.as_uri())
     out = run(e, "doctor")[1]
@@ -641,6 +643,62 @@ def test_doctor_stale_install(env):
     look = lambda ver, body, after="": (e.mp.setenv("FAKE_VERSION", ver), (e.tmp / "l.txt").write_text(body, encoding="utf-8"), (e.tmp / "lanes.toml").write_text(f'[neon]\nmodel = "g"\neffort = "high"\ncommand = {cmd}\nlatest = "{(e.tmp / "l.txt").as_uri()}"\nlatest_after = "{after}"\n', encoding="utf-8"), run(e, "doctor")[1].split("neon (g, high)", 1)[1])[3]   # the text after the one lane row
     assert [look("0.164.0-alpha.2", "0.164.0").startswith("\n  - 🟡 behind: 0.164.0-alpha.2 installed, 0.164.0 is out\n"), look("2.2", "2.2.0").startswith("\n\n**Worktrees**\n"), look("1.2.3+b", "1.2.4").startswith("\n  - 🟡 behind: 1.2.3+b installed, 1.2.4 is out\n")] == [True, True, True]   # item 2, Q2-A (Brandon, 2026-10-17): a pre-release read current, and 2.2 read behind 2.2.0; Sol design r1 F4 of 0.1.40: the installed version printed whole
     assert [look("1.2.16", "Antigravity CLI auto updater is running! Stable Version: 1.4.2. Rolled out to 100%", "Stable Version: ").startswith("\n  - 🟡 behind: 1.2.16 installed, 1.4.2 is out\n"), look("1.2.16", "9.9.9", "Stable Version: ").startswith(" · latest unknown\n")] == [True, True]   # item 1 (Brandon, 2026-10-17): agy's banner as probe C1 read it; a lane with latest_after never falls back to a bare version
+
+
+def test_doctor_every_host(env):                     # any-driver part two B18 to B21
+    e, cmd = env, json.dumps([sys.executable, str(FAKE)])
+    (lanes := e.tmp / "plug" / "lanes.toml").parent.mkdir(); e.mp.setattr(parsec, "LANES_FILE", lanes)
+    lanes.write_text("".join(f'[{n}]\nmodel = "m"\neffort = "high"\ncommand = {cmd}\nupdate = {json.dumps([sys.executable, str(FAKE), "update", u])}\n' for n, u in (("astra", "codex"), ("sol", "codex"), ("neon", "agy"))), encoding="utf-8")
+    (plug := e.home / ".claude" / "plugins").mkdir(parents=True); (plug / "installed_plugins.json").write_text(json.dumps({"plugins": {"parsec@parsec": [{"version": "0.1.0", "gitCommitSha": e.head}]}}), encoding="utf-8")
+    cx, ag = e.home / ".codex" / "plugins" / "cache" / "parsec" / "parsec", e.home / ".gemini" / "config" / "plugins" / "parsec"
+    def codex(ver, rev):
+        (d := cx / ver).mkdir(parents=True, exist_ok=True); (d / ".codex-marketplace-install.json").write_text(json.dumps({"source_type": "git", "source": "x", "revision": rev}) if rev else "not json", encoding="utf-8"); return d
+    def rpc(listing, write=({"result": {"status": "ok"}},)):  # each hooks/list answer: three parsec statuses (or None, withheld), plus entries the trust must never touch
+        hk = lambda key, st, src, plugin="parsec@parsec": {"key": key, "pluginId": plugin, "sourcePath": str(src / "hooks" / "hooks.json"), "currentHash": f"sha256:h-{key.replace('/', '_')}/sha256:c", "trustStatus": st}
+        ans = [None if sts is None else {"result": {"data": [{"cwd": "c", "hooks": [hk(f"parsec@parsec:hooks/hooks.json:{ev}:0:0", st, cx / "0.1.66") for ev, st in zip(("stop", "session_start", "pre_tool_use"), sts)]
+               + [hk("hookprobe@m:hooks/hooks.json:stop:0:0", "modified", cx / "0.1.66", "hookprobe@m"), hk("parsec@parsec:hooks/hooks.json:stop:9:0", "modified", e.tmp), hk("parsec@parsec:hooks/hooks.json:stop:7:0", "modified", cx / "0.1.66", "other@m"), hk("parsec@parsec:other.json:stop:0:0", "modified", cx / "0.1.66")]}]}} for sts in listing]   # the last two each fail one filter alone (Sol diff r1 F5)
+        (f := e.tmp / "rpc.json").write_text(json.dumps({"hooks/list": ans, "config/batchWrite": list(write)}), encoding="utf-8"); e.mp.setenv("FAKE_RPC", str(f))
+    group = lambda out, name: out.split(f"**{name}**\n", 1)[1].split("\n\n", 1)[0] if f"**{name}**\n" in out else None
+    assert (r := run(e, "doctor"))[0] == 0 and group(r[1], "Codex") is None and group(r[1], "Antigravity") is None and "**Claude Code**" in r[1]
+    codex("0.1.66", None); assert (r := run(e, "doctor"))[0] == 0 and group(r[1], "Codex") is None   # a malformed record gives no group
+    (cx / "0.1.66" / ".codex-marketplace-install.json").write_text('{"revision": null}', encoding="utf-8"); assert group(run(e, "doctor")[1], "Codex") is None   # Sol diff r1 F4
+    codex("0.1.9", "0" * 40); codex("0.1.66", e.head); rpc([("trusted",) * 3])
+    assert group(r := run(e, "doctor")[1], "Codex") == f"- 🟢 **plugin install:** 0.1.66 at {e.head[:8]}: ok\n- 🟢 **Codex CLI:** fake-cli 1.0\n- 🟢 **hook trust:** trusted (3 parsec entries)" and r.startswith("### 🟢"), r   # 0.1.66, not 0.1.9, by version order
+    rpc([("modified", "modified", "trusted")]); assert "- 🔴 **hook trust:** 2 modified, 1 trusted: parsec's hooks do not run in Codex until doctor --update re-trusts them" in (r := run(e, "doctor")[1]) and r.startswith("### 🔴"), r
+    rpc([None]); assert "- 🔴 **hook trust:** not read (no answer to hooks/list in 2 s)" in run(e, "doctor")[1]
+    rpc([("trusted",) * 3]); codex("0.1.66", "1" * 40); assert f"- 🔴 **plugin install:** 0.1.66 at 11111111: STALE (repo head {e.head[:8]}; doctor --update refreshes it)" in run(e, "doctor")[1]; codex("0.1.66", e.head)
+    git("clone", "-q", str(e.repo), str(ag), cwd=e.tmp); (ag / "plugin.json").write_text('{"version": "0.1.66"}', encoding="utf-8")
+    assert group(run(e, "doctor")[1], "Antigravity") == f"- 🟢 **plugin install:** 0.1.66 at {e.head[:8]}: ok\n- 🟢 **Antigravity CLI:** fake-cli 1.0"
+    (ag / "plugin.json").write_text('{"version": null}', encoding="utf-8"); assert group(run(e, "doctor")[1], "Antigravity") is None; (ag / "plugin.json").write_text('{"version": "0.1.66"}', encoding="utf-8")   # Sol diff r1 F4
+    git("checkout", "-q", e.base, cwd=ag); e.mp.setattr(parsec, "PLUGIN", ag)   # no marketplace record: the source's head, never PLUGIN's own (an Antigravity clone behind it)
+    assert f"0.1.66 at {e.base[:8]}: STALE (repo head {e.head[:8]}; " in group(r := run(e, "doctor")[1], "Antigravity") and f"0.1.66 at {e.head[:8]}: ok" in group(r, "Codex"), r
+    e.mp.setattr(parsec, "PARSEC_SOURCE", str(e.tmp / "nowhere")); r = run(e, "doctor")[1]
+    assert r.startswith("### 🟢") and "next: run" not in r and all(f": not compared (repo head unknown)" in group(r, g).splitlines()[0] and "⚪" in group(r, g) for g in ("Claude Code", "Codex", "Antigravity")), r
+    (plug / "installed_plugins.json").write_text("{}", encoding="utf-8"); (plug / "known_marketplaces.json").write_text(json.dumps({"parsec": {"installLocation": str(e.repo)}}), encoding="utf-8"); assert f"0.1.66 at {e.head[:8]}: ok" in group(run(e, "doctor")[1], "Codex"); k = len(e.calls()); run(e, "doctor", "--update"); assert ["plugin", "marketplace", "update", "parsec"] in e.calls()[k:] and ["plugin", "update", "parsec@parsec"] not in e.calls()[k:]; (plug / "known_marketplaces.json").unlink(); (plug / "installed_plugins.json").write_text(json.dumps({"plugins": {"parsec@parsec": [{"version": "0.1.0", "gitCommitSha": e.head}]}}), encoding="utf-8")   # Sol diff r1 F3: the marketplace without the plugin; Astra diff r1 F2: its update refreshes that marketplace alone
+    e.mp.setattr(parsec, "PARSEC_SOURCE", str(e.repo)); (ag / ".git").rename(ag / "git-moved"); assert "0.1.66 at : STALE" in group(run(e, "doctor")[1], "Antigravity"); (ag / "git-moved").rename(ag / ".git")
+    e.mp.setattr(parsec, "PLUGIN", REPO)
+    for k in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "GEMINI_API_KEY", "META_API_KEY", "CODEX_HOME"): e.mp.setenv(k, "x")
+    e.mp.setenv("FAKE_ENV_LOG", str(envlog := e.tmp / "env.jsonl")); rpc([("modified", "modified", "trusted"), ("trusted",) * 3]); n = len(e.calls())
+    code, out = run(e, "doctor", "--update"); after = [c for c in e.calls()[n:] if c[:1] != ["--version"] and c[:2] != ["login", "status"]]
+    ups = [c for c in after[after.index(["update"]):] if c[0] != "rpc"]
+    assert code == 0 and ups == [["update"], ["plugin", "marketplace", "update", "parsec"], ["plugin", "update", "parsec@parsec"], ["plugin", "marketplace", "upgrade", "parsec"], ["app-server", "--stdio"], ["plugin", "install", "https://github.com/Bmwascher/parsec"], ["update", "codex"], ["update", "agy"]], (ups, out)
+    edits = [x["keyPath"] for c in after if c[:2] == ["rpc", "config/batchWrite"] for x in c[2]["edits"]]
+    assert edits == [f'hooks.state."parsec@parsec:hooks/hooks.json:{ev}:0:0".{h}' for ev in ("stop", "session_start") for h in ("trusted_hash", "trusted_content_hash")] and "- **trust Codex hooks:** 3 parsec entries trusted" in out and "Codex session" not in out, out
+    assert [x["value"] for c in after if c[:2] == ["rpc", "config/batchWrite"] for x in c[2]["edits"]][:2] == ["sha256:h-parsec@parsec:hooks_hooks.json:stop:0:0", "sha256:c"]
+    logs = [json.loads(l) for l in envlog.read_text(encoding="utf-8").splitlines()]; upd = [g for g in logs if g["args"][:1] in (["update"], ["plugin"], ["app-server"])]
+    assert len(upd) >= 8 and all(g["PARSEC_LANE"] == "1" and not {"ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "GEMINI_API_KEY", "META_API_KEY", "CODEX_HOME"} & set(g["names"]) for g in upd)   # B19
+    assert all((g["MUSE_SYNC_UPDATE"], g["MUSE_NO_AUTO_UPDATE"]) == ("1", None) for g in upd if g["args"][1:2] in (["codex"], ["agy"])) and all(g["MUSE_SYNC_UPDATE"] is None for g in upd if g["args"][:1] == ["plugin"])
+    for listing, write in (([("modified",) * 3], ({"result": {}},)), ([("modified",) * 3, ("trusted",) * 3], ({"error": {"code": -1, "message": "no"}},)), ([("modified",) * 3, None], ({"result": {}},)), ([("modified",) * 3, ()], ({"result": {}},))):   # B20: the trust left undone, an error answer, no answer to the read after the write
+        rpc(listing, write); assert "- **trust Codex hooks:** failed (" in (r := run(e, "doctor", "--update")[1]) and "failed ()" not in r and "trust parsec's hooks in Codex's hooks screen" in r, (listing, r)
+    e.mp.setenv("FAKE_EXIT", "1"); n = len(e.calls()); assert "- **trust Codex hooks:** skipped, the refresh failed" in (r := run(e, "doctor", "--update")[1]) and not [c for c in e.calls()[n:] if c[:2] == ["rpc", "config/batchWrite"]], r; e.mp.delenv("FAKE_EXIT")
+    rpc([("trusted",) * 3]); e.mp.setattr(parsec, "PLUGIN", cx / "0.1.9"); assert "- **Codex session:** this session's parsec folder was replaced: start a new Codex session before the next parsec command" in run(e, "doctor", "--update")[1]
+    e.mp.setattr(parsec, "PLUGIN", cx / "0.1.66"); assert "Codex session" not in run(e, "doctor", "--update")[1]   # B19: a copy that is still the newest
+    (copy := e.tmp / "plug-copy").mkdir(); shutil.copyfile(lanes, copy / "lanes.toml"); e.mp.setattr(parsec, "PLUGIN", copy); e.mp.setattr(parsec, "LANES_FILE", copy / "lanes.toml"); e.mp.setenv("FAKE_DELETE", str(copy / "lanes.toml")); n = len(e.calls())   # C15: the refresh replaces the folder this doctor runs from
+    code, out = run(e, "doctor", "--update"); late = e.calls()[n:]
+    assert code == 0 and not (copy / "lanes.toml").exists() and ["app-server", "--stdio"] in late[late.index(["plugin", "marketplace", "upgrade", "parsec"]):] and ["update", "agy"] in late and "- **trust Codex hooks:** 3 parsec entries trusted" in out, out
+    e.mp.delenv("FAKE_DELETE"); e.mp.setattr(parsec, "LANES_FILE", lanes)
+    for where in (cx / "0.1.9", ag):              # B21: another host's copy of the tool prints no stale: line
+        (where / ".claude-plugin").mkdir(exist_ok=True); (where / ".claude-plugin" / "plugin.json").write_text('{"version": "0.0.9"}', encoding="utf-8"); e.mp.setattr(parsec, "PLUGIN", where); assert "stale:" not in run(e, "doctor")[1]
 
 
 @pytest.mark.parametrize("ans, pad", [('{"id": 2, "result": "rateLimits"}', 0), ('{"id": 2, "result": {"rateLimits": "x"}}', 0), ('{"id": 2, "result": {"rateLimits": {}}}', 1 << 20), ('{"id": 2, "result": {"rateLimits": {"primary": false}}}', 0), ('{"id": 2, "error": {"message": "rateLimits"}}', 0)])
@@ -701,7 +759,7 @@ def test_inputs_and_preflight(env):
     assert not WIN or gone(e.tmp / "quota.pid")                   # r3 (Sol): the .CMD's child outlived the probe
     e.mp.delenv("FAKE_CHILD_PID_FILE")
     (e.tmp / "hang.cmd").write_text(f'@"{sys.executable}" -c "import os, time; open(r\'{e.tmp / "hang.pid"}\', \'w\').write(str(os.getpid())); time.sleep(30)"\n', encoding="utf-8"); t0 = time.time()   # 2026-12-03: at its limit, probe ended cmd.exe alone, then waited on the pipes that the .CMD's child held: 35.2 s, not 10
-    assert not WIN or parsec.probe([str(e.tmp / "hang.cmd")], timeout=5) == (None, "timed out after 10 s") and time.time() - t0 < 20 and gone(e.tmp / "hang.pid")
+    assert not WIN or parsec.probe([str(e.tmp / "hang.cmd")], timeout=5) == (None, "timed out after 5 s") and time.time() - t0 < 20 and gone(e.tmp / "hang.pid")
     p = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])   # 0.1.40 Sol diff r1 F1: a taskkill that could not start raised out of kill_tree and left the child alive
     with pytest.MonkeyPatch.context() as m: m.setattr(parsec.subprocess, "run", lambda *a, **k: (_ for _ in ()).throw(OSError("no taskkill"))); parsec.kill_tree(p)
     assert p.poll() is not None
@@ -1116,7 +1174,7 @@ def test_seat_lane_outside_claude_code(env):
     code, out = seat("fable", "lastlook", 1, "--driver", "codex", "--driver-model", "gpt-6-luna", "--reference", "mistyped"); a, (model, effort, agent), sid = e.calls()[-1], parsec.agent_seat("fable"), last("--session-id")
     assert code == 0 and a[:7] == ["-p", "--output-format", "text", "--safe-mode", "--restricted", "--tools", "Read,Grep,Glob"] and (last("--model"), last("--effort")) == (model, effort) and uuid.UUID(sid) and "--resume" not in a and {a[i + 1] for i, x in enumerate(a) if x == "--add-dir"} == {str(e.repo.resolve()), str((e.tmp / "look").resolve())}, (out, a)   # B12: C4 to C8; Sol diff r1 F2: a reference child that does not exist grants no folder, never its parent
     assert (e.tmp / "stdin.bin").read_bytes() == sent("lastlook", 1, "fable") and b"### Diff insert" in sent("lastlook", 1, "fable") and b"Fable-look insert" in sent("lastlook", 1, "fable") and (e.feat / "rounds" / "lastlook-r1-fable" / "reply.md").read_text(encoding="utf-8") == os.environ["FAKE_STDOUT"]
-    rec, child = e.record("lastlook", 1, "fable"), json.loads((e.tmp / "env.json").read_text(encoding="utf-8")); assert (rec["agent"], rec["driver"], rec["session"], rec["driver_model"], rec["resumed"], rec["verdict"], rec["degraded"]) == (agent, "codex", sid, "gpt-6-luna", False, "PASS", None) and "ANTHROPIC_API_KEY" not in child and "ANTHROPIC_AUTH_TOKEN" not in child   # B16, C10
+    rec, child = e.record("lastlook", 1, "fable"), json.loads((e.tmp / "env.json").read_text(encoding="utf-8")); assert (rec["agent"], rec["driver"], rec["session"], rec["driver_model"], rec["resumed"], rec["verdict"], rec["degraded"]) == (agent, "codex", sid, "gpt-6-luna", False, "PASS", None) and "ANTHROPIC_API_KEY" not in child and "ANTHROPIC_AUTH_TOKEN" not in child and child["PARSEC_LANE"] == "1"   # B16, C10; part two B17
     line = f"\n\ncli exit 0 · {rec['seconds']} s · fresh session {sid}"; assert line in out[out.rindex("\n### "):] and line in (e.feat / "summaries.md").read_text(encoding="utf-8") and "in-session agent" not in out and "since prepare" not in out, out   # B12, approved: the block carries the CLI line
     assert f"- your lane, Fable: {parsec.SEAT_READS}\n" in (e.wt / "_review" / "proj-09-22-x-lastlook-fable" / ".parsec" / "context.md").read_text(encoding="utf-8")
     assert seat("fable", "lastlook", 2, "--driver", "codex")[0] == 0 and last("--resume") == sid and "--session-id" not in e.calls()[-1] and b" insert" not in sent("lastlook", 2, "fable") and sent("lastlook", 2, "fable").endswith(parsec.CONTINUITY.encode()) and e.record("lastlook", 2, "fable")["resumed"] is True   # B13: the confirming question gets no insert
@@ -1129,6 +1187,11 @@ def test_seat_lane_outside_claude_code(env):
     e.mp.delenv("CODEX_THREAD_ID"); e.mp.setenv("CLAUDECODE", "1")
     e.mp.setenv("FAKE_STDOUT", "cut short"); assert seat("fable", "design", 1, "--driver", "codex")[0] == 65; e.mp.setenv("FAKE_STDOUT", "VERDICT: PASS\n")
     assert seat("fable", "design", 1, "--driver", "codex")[0] == 0 and "--resume" in e.calls()[-1] and b"Fable-look insert" in sent("design", 1, "fable")   # Astra diff r1 F1: a retry after NONE is still the first look, inserts kept
+    assert seat("fable", "design", 2, "--driver", "codex")[0] == 0 and last("--resume") == e.record("design", 1, "fable")["session"] and b" insert" not in sent("design", 2, "fable")   # part two B10: the design look's confirming question
+    pan = lambda n, *x: run(e, "round", "run", "--feature", "09-22-x", "--kind", "panel", "--round", str(n), "--lane", "fable", "--brief", str(e.brief), "--driver", "codex", *x)   # part two B11: a panel lane, a poll, an adjudication
+    assert (r := pan(1))[0] == 0 and e.calls()[-1][:7] == ["-p", "--output-format", "text", "--safe-mode", "--restricted", "--tools", "Read,Grep,Glob"] and (e.tmp / "stdin.bin").read_bytes() == sent("panel", 1, "fable") and "### 🟢 Fable R1 Panel Round: PASS" in r[1], r[1]
+    s1 = last("--session-id"); assert pan(2, "--fresh")[0] == 0 and (s2 := last("--session-id")) != s1 and pan(3)[0] == 0 and last("--resume") == s2   # a new poll runs fresh; a follow-up resumes the newest panel record
+    (ev := e.tmp / "ev.md").write_text("e\n", encoding="utf-8"); assert pan(4, "--fresh", "--file", str(ev))[0] == 0 and (e.wt / "_review" / "proj-09-22-x-panel-fable" / ".parsec" / "evidence" / "1-ev.md").is_file()
     with pytest.MonkeyPatch.context() as m: m.setattr(parsec.Path, "exists", lambda self: True); assert parsec.seat_argv("m", "e", "s", False, [e.tmp / "moved"])[-2:] == ["--add-dir", str(e.tmp / "moved")]   # Sol diff r2 F2: a folder gone after the exists check grants itself, never its parent
     (p := e.home / ".claude" / "projects" / "C--x" / f"{sid}.jsonl").parent.mkdir(parents=True); p.write_text("{}\n", encoding="utf-8"); assert parsec.claude_session_file(sid) == p
     pf = lambda *x: run(e, "doctor", "--lane", "fable", "--kind", "design", "--feature", "09-22-x", *x)
@@ -1138,3 +1201,59 @@ def test_seat_lane_outside_claude_code(env):
     assert pf("--driver", "agy")[0] == 0 and pf()[0] == 64; e.mp.chdir(e.repo)   # B15: the desktop worktree check under Claude Code only
     (conf := e.repo / ".claude" / "parsec.toml").write_text(conf.read_text(encoding="utf-8") + '[reviewer]\ncodex_lane = "opus"\n', encoding="utf-8"); n = len(e.calls())
     assert (r := run(e, "round", "run", "--feature", "09-22-x", "--kind", "diff", "--round", "1", "--brief", str(e.brief), "--head", e.head, "--base", e.base, "--driver", "codex"))[0] == 64 and "is not a lane" in r[1] and len(e.calls()) == n   # B10: refused before the seat route
+
+
+def test_author_outside_claude_code(env):            # any-driver part two B4 to B9 (S2; C9 holds the write rule itself, as the fake runs none)
+    e, n = env, iter(range(1, 99))
+    (p := e.tmp / "prompt.md").write_bytes(TRICKY.encode("utf-8")); (e.tmp / "refs").mkdir(); (e.feat / "sub").mkdir(); (e.feat / "notes.md").write_text("n\n", encoding="utf-8"); (e.tmp / "rub").mkdir(); (e.tmp / "rub" / "r.md").write_text("# R\n", encoding="utf-8")
+    with open(e.repo / ".claude" / "parsec.toml", "a", encoding="utf-8") as f: f.write(f'[[context]]\npath = "{(e.tmp / "refs").as_posix()}"\nrole = "reference-code"\n[[context]]\npath = "{(e.tmp / "rub" / "r.md").as_posix()}"\nrole = "rubric"\n')   # Astra diff r1 F5: a rubric in its own folder
+    for k, v in (("FAKE_STDOUT", "Wrote the spec.\n"), ("FAKE_STDIN_COPY", str(e.tmp / "stdin.bin")), ("FAKE_ENV_LOG", str(e.tmp / "env.jsonl")), ("ANTHROPIC_API_KEY", "k"), ("ANTHROPIC_AUTH_TOKEN", "t"), ("GEMINI_API_KEY", "g"), ("META_API_KEY", "m"), ("CODEX_HOME", str(e.tmp / "ch"))): e.mp.setenv(k, v)
+    au = lambda *x, feature="09-22-x": run(e, "author", "--feature", feature, "--prompt", str(p), "--driver", "codex", *x)
+    last, rec = lambda flag: (a := e.calls()[-1])[a.index(flag) + 1], lambda k, fdir=e.feat: json.loads((fdir / "rounds" / f"author-r{k}" / "record.json").read_text(encoding="utf-8"))
+    body, stdin = parsec.read_text(REPO / "agents" / "author.md").split("---", 2)[2].strip("\n"), lambda: (e.tmp / "stdin.bin").read_bytes()
+    def calls(*paths, kind="Write"):                 # the session file's assistant record naming these paths, as claude writes it (C9)
+        (s := e.tmp / f"session-{len(paths)}-{kind}.jsonl").write_text(json.dumps({"type": "assistant", "message": {"content": [{"type": "tool_use", "name": kind, "input": {"file_path": str(x)}} for x in paths]}}) + "\n", encoding="utf-8"); return str(s)
+    assert (r := run(e, "author", "--feature", "09-22-x", "--prompt", str(p)))[0] == 64 and "under Claude Code the author is a subagent: dispatch agents/author.md" in r[1] and not (e.feat / "rounds").exists()   # B8
+    (e.repo / ".claude" / "parsec.toml").rename(e.tmp / "conf")
+    assert (r := run(e, "author", "--feature", "09-22-x", "--prompt", str(p)))[0] == 64 and "subagent" in r[1] and "run setup first" not in r[1]; (e.tmp / "conf").rename(e.repo / ".claude" / "parsec.toml")   # B8 before setup (Sol design r1 F17)
+    assert (r := run(e, "author", "--feature", "09-22-x", "--prompt", str(e.tmp / "no.md"), "--driver", "codex"))[0] == 64 and "prompt not found" in r[1] and not (e.feat / "rounds").exists()   # B4: a mistyped path
+    e.mp.setenv("FAKE_WRITE", "spec.md"); code, out = au(); a, sid, k = e.calls()[-1], last("--session-id"), next(n); model, effort, _ = parsec.agent_seat("author")
+    assert code == 0 and a[:11] == ["-p", "--output-format", "text", "--safe-mode", "--restricted", "--tools", "Read,Grep,Glob,Write,Edit", "--permission-mode", "dontAsk", "--allowedTools", "Edit(/spec.md)"] and (last("--model"), last("--effort")) == (model, effort) == ("claude-opus-5-5", "high") and uuid.UUID(sid), a
+    assert {a[i + 1] for i, x in enumerate(a) if x == "--add-dir"} == {str(e.repo.resolve()), str((e.repo / "docs").resolve()), str(REPO), str((e.tmp / "refs").resolve()), str((e.tmp / "rub").resolve())} and stdin() == f"{body}\n\nThis plugin's folder: {REPO}\n\n".encode() + TRICKY.encode("utf-8")
+    r1 = rec(k); assert (r1["kind"], r1["agent"], r1["session"], r1["resumed"], r1["driver"], r1["spec_changed"], r1["wrote"], r1["others"], r1["cli_exit"]) == ("author", "author", sid, False, "codex", True, [], [], 0) and "verdict" not in r1
+    assert f"author r{k}: spec.md changed, rounds\\author-r{k}\\reply.md" in e.ledger() and out.startswith("Wrote the spec.\n") and f"Author R{k}: spec.md changed · cli exit 0 · " in out and f"fresh session {sid}" in out, out
+    logged = json.loads((e.tmp / "env.jsonl").read_text(encoding="utf-8").splitlines()[-1]); assert logged["PARSEC_LANE"] == "1" and not {"ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "GEMINI_API_KEY", "META_API_KEY", "CODEX_HOME"} & set(logged["names"])   # B17, C10 (Opus pre-review F5)
+    e.mp.delenv("FAKE_WRITE"); assert au()[0] == 0 and last("--resume") == sid and "--session-id" not in e.calls()[-1] and stdin() == TRICKY.encode("utf-8") and rec(k := next(n))["resumed"] and f"author r{k}: spec.md unchanged" in e.ledger()   # B5
+    assert au("--fresh")[0] == 0 and last("--session-id") != sid and stdin().startswith(body.encode()); k = next(n)
+    for target in (f"rounds/author-r{k + 5}.lock", "sub/spec.md", f"rounds/author-r{k + 3}/prompt.md", f"rounds/author-r{k + 4}/new.txt", "../../code.txt"):   # B6: nothing in the session file names it, so every change is the author's, with the warning
+        e.mp.setenv("FAKE_WRITE", target); code, out = au("--fresh"); k = next(n)
+        assert code == 66 and "the author wrote outside spec.md" in out and "never discard them" in out and "session file was not read" in out and rec(k)["wrote"] and "WROTE-FILES" in e.ledger().splitlines()[-1] and (e.feat / target).exists() and all((Path(target).name if target.startswith("..") else target) in x for x in (out, json.dumps(rec(k)["wrote"]), e.ledger().splitlines()[-1])), (target, out)   # Astra diff r1 F4, r2 F4: the entry with its folder
+    git("checkout", "--", "code.txt", cwd=e.repo); e.mp.delenv("FAKE_WRITE"); assert (e.feat / "rounds" / f"author-r{k}.lock").read_bytes() == b"written by the reviewer\n"   # Astra diff r2 F11: a later run deletes no feature-folder file
+    e.mp.setenv("FAKE_DELETE", str(e.feat / "notes.md")); assert (r := au("--fresh"))[0] == 66 and "notes.md (removed)" in r[1]; e.mp.delenv("FAKE_DELETE"); k = next(n); (e.feat / "notes.md").write_text("n\n", encoding="utf-8")
+    (left := e.feat / "rounds" / f"author-r{k + 1}").mkdir(); h = open(Path(tempfile.gettempdir()) / f"parsec-author-{hashlib.sha256(os.path.normcase(left.resolve()).encode()).hexdigest()[:16]}.lock", "wb"); assert (r := au("--fresh"))[0] == 64 and "is still running" in r[1] and not left.with_name(left.name + ".dead1").exists(); h.close(); assert au("--fresh")[0] == 0 and (left.parent / f"author-r{k + 1}.dead1").is_dir() and rec(k := next(n))["round"] == k; m = pytest.MonkeyPatch(); m.setattr(parsec, "records", lambda fdir, real=parsec.records: real(fdir)[:-1]); r = au("--fresh"); m.undo(); assert r[0] == 64 and "ended while this run read the records" in r[1] and (left / "record.json").is_file() and not (left.parent / f"author-r{k}.dead2").exists()   # B9: a run ended mid-way; Q-G2: a run that holds the lock; Astra diff r2 F10: a round that ended after this run chose it
+    e.mp.setenv("FAKE_WRITE", f"rounds/author-r{k + 1}/Record.json"); assert au("--fresh")[0] == 66 and (d := e.feat / "rounds" / f"author-r{(k := next(n))}" / "record.json.dead1").read_bytes() == b"written by the reviewer\n" and any("record.json.dead1" in w for w in rec(k)["wrote"])   # B6, Astra design r1 F1
+    with pytest.MonkeyPatch.context() as m:
+        m.setattr(parsec.os, "replace", lambda *x: (_ for _ in ()).throw(OSError("ended"))); old = (d.parent / "record.json").read_bytes()
+        with pytest.raises(OSError): parsec.write_json(d.parent / "record.json", {"x": 1})
+    assert (d.parent / "record.json").read_bytes() == old   # B9: a whole record or none (Sol design r1 F5)
+    e.mp.setenv("FAKE_WRITE", f"rounds/author-r{k + 1}/record.json.tmp"); assert au("--fresh")[0] == 66 and (e.feat / "rounds" / f"author-r{(k := next(n))}" / "record.json.tmp").read_bytes() == b"written by the reviewer\n"   # Sol diff r1 F1: the record's own write never overwrites it
+    e.mp.setenv("FAKE_WRITE", "other.md"); e.mp.setenv("FAKE_SESSION", calls(e.feat / "other.md")); assert (r := au("--fresh"))[0] == 66 and "not read" not in r[1] and rec(k := next(n))["wrote"]
+    e.mp.setenv("FAKE_WRITE", "../../code.txt"); e.mp.setenv("FAKE_SESSION", calls((str(e.repo)[0].swapcase() + str(e.repo)[1:]).replace("\\", "/") + "/code.txt", kind="Edit")); assert au("--fresh")[0] == 66 and rec(k := next(n))["wrote"] and not rec(k)["others"]; git("checkout", "--", "code.txt", cwd=e.repo)
+    e.mp.setenv("FAKE_WRITE", "third.md"); e.mp.setenv("FAKE_SESSION", calls(e.feat / "spec.md")); code, out = au("--fresh"); k = next(n)   # B6: a change no call of the author names, as another phase's (Fable design r1 F1)
+    assert code == 0 and "note: changed during the author's run by no Write or Edit call of the author" in out and "third.md" in out and rec(k)["others"] and not rec(k)["wrote"] and "OTHER-CHANGES" in e.ledger().splitlines()[-1], out
+    e.mp.setenv("FAKE_WRITE", "notes.md"); e.mp.setenv("FAKE_SESSION", calls(e.feat / "notes.md")); assert au("--fresh")[0] == 66; k = next(n)
+    e.mp.setenv("FAKE_SESSION", calls(e.feat / "spec.md")); assert au()[0] == 0 and rec(k := next(n))["others"]   # a resumed run reads only what it adds: the earlier call naming notes.md is not this run's
+    e.mp.delenv("FAKE_SESSION"); assert (r := au())[0] == 66 and "not read" in r[1]; k = next(n)   # a resumed run that adds nothing to its session file
+    e.mp.delenv("FAKE_WRITE"); e.mp.setenv("FAKE_WRITE", "spec.md"); e.mp.setenv("FAKE_DELETE", str(e.feat / "notes.md")); e.mp.setenv("FAKE_SESSION", calls(e.feat / "zzz.md")); assert (r := au("--fresh"))[0] == 66 and "not read" in r[1]; k = next(n)   # spec.md changed and no call names it
+    for x in ("FAKE_DELETE", "FAKE_SESSION"): e.mp.delenv(x)
+    e.mp.setattr(parsec, "CAP_SECONDS", 1); e.mp.setenv("FAKE_SLEEP", "4"); e.mp.setenv("FAKE_WRITE", "spec.md"); assert (r := au("--fresh"))[0] == 67 and "TIMEOUT" in e.ledger().splitlines()[-1]; k = next(n)   # B7
+    e.mp.setenv("FAKE_WRITE", "late.md"); assert (r := au("--fresh"))[0] == 66 and "cap" in r[1] and "wrote outside spec.md" in r[1]; k = next(n); e.mp.delenv("FAKE_SLEEP"); e.mp.setattr(parsec, "CAP_SECONDS", 28 * 60)
+    e.mp.delenv("FAKE_WRITE"); e.mp.setenv("FAKE_EXIT", "1"); e.mp.setenv("FAKE_STDERR", "one\nNot logged in\n"); assert (r := au("--fresh"))[0] == 1 and "transcript tail:" in r[1] and "Not logged in" in r[1] and rec(next(n))["cli_exit"] == 1   # B9
+    for x in ("FAKE_EXIT", "FAKE_STDERR"): e.mp.delenv(x)
+    (e.repo / ".gitignore").write_text(".claude/\nignored.txt\n", encoding="utf-8"); (u := e.repo / "docs" / "09-22-ü").mkdir(); (u / "spec.md").write_text("s\n", encoding="utf-8"); (e.repo / "docs" / "09-22-x-two").mkdir()   # the docs root inside the checkout, not ignored (Sol design r1 F4, r2 F2)
+    e.mp.setenv("FAKE_WRITE", "spec.md"); assert au("--fresh")[0] == 0 and not rec(next(n))["wrote"]
+    e.mp.setenv("FAKE_WRITE", "fourth.md"); assert au("--fresh")[0] == 66 and len(rec(next(n))["wrote"]) == 1
+    assert au("--fresh", feature="09-22-ü")[0] == 66 and len(rec(1, u)["wrote"]) == 1
+    e.mp.setenv("FAKE_WRITE", "../09-22-x-two/notes.md"); assert (r := au("--fresh"))[0] == 66 and "09-22-x-two/notes.md" in r[1]; next(n)
+    (e.feat / "t.txt").write_text("t\n", encoding="utf-8"); git("add", "-f", "docs/09-22-x/t.txt", cwd=e.repo); git("commit", "-qm", "t", cwd=e.repo)
+    before = parsec.checkout_entries(e.repo, "docs/09-22-x"); git("mv", "docs/09-22-x/t.txt", "t.txt", cwd=e.repo); assert parsec.checkout_entries(e.repo, "docs/09-22-x") - before == {"A  t.txt"}   # Sol design r2 F3: --no-renames

@@ -5,6 +5,8 @@ description: Use once per project, and again after a folder move or a PC reset, 
 
 # setup
 
+Rules that cut across the flow are in `${CLAUDE_PLUGIN_ROOT}/templates/driver-rules.md` (outside Claude Code: the plugin folder that holds this file's `skills/` or `commands/` folder, never found by a search); read it first.
+
 The config holds ONLY what the tool or the `debate` skill reads as data. Gates, plan lint, smoke rules, merge or PR policy, commit style, test policy and retention stay as prose in the project's own rules.
 
 ## Settled rules
@@ -25,6 +27,10 @@ The config holds ONLY what the tool or the `debate` skill reads as data. Gates, 
 | Machine paths | Absolute paths are allowed (the worktrees folder; a rubric above the repo); relative paths resolve against the primary. |
 | Old superpowers documents | Left where they are; nothing is migrated. |
 | Levels | No user-level defaults file. Each project answers once. |
+
+## Outside Claude Code
+
+Under Codex or Antigravity, driver rule 8 first. The config stays `.claude/parsec.toml` on every host. Install parsec once per host: Codex from the GitHub marketplace (`codex plugin marketplace add Bmwascher/parsec`, then `codex plugin add parsec@parsec`), Antigravity with `agy plugin install https://github.com/Bmwascher/parsec`. The doctor is `python "${CLAUDE_PLUGIN_ROOT}/tools/parsec.py" doctor`, and its update `python "${CLAUDE_PLUGIN_ROOT}/tools/parsec.py" doctor --update`, which also re-trusts parsec's Codex hooks; under Antigravity the doctor is also the skill `parsec-cmd-doctor`.
 
 ## Worked example
 

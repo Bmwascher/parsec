@@ -2,6 +2,22 @@
 
 Newest first. Each section opens with plain words for the user; the detail follows.
 
+## v0.1.67 (2026-12-16)
+
+You can now run the whole parsec flow from a Codex or an Antigravity session. This includes brainstorm, the design debate, build, the diff gate, panels and setup. This is part two of two. Outside Claude Code, the tool runs the spec's author itself. The guard that sends a turn back for an unposted block now runs in Codex and Antigravity too. The doctor shows each host that has parsec.
+
+- Codex installs parsec from the GitHub marketplace, as before. Antigravity installs it with `agy plugin install https://github.com/Bmwascher/parsec`. The config stays `.claude/parsec.toml` on each host.
+- Each of the five skills has a new part for a Codex or an Antigravity driver. Driver rule 8 holds the rules that these hosts share.
+- The new `author` command runs the author on `claude -p` with the model and effort of its agent file. The author can write only `spec.md` at the top of the feature folder. The next run continues the same session. After each run, the tool names each other file that changed. If one of the author's own write calls names that file, the tool stops with exit 66 and reverts nothing.
+- If you start the `author` command again for the same feature while it runs, the second command stops and changes nothing.
+- The hooks now read the Codex rollout and the Antigravity transcript, and answer in the format of each host. Codex also runs the reread after a compaction. Antigravity has no hook after a compaction, so there the reread stays a rule in the text.
+- Two blocks with the same title line now count as two blocks. A reply posts them in the order that the tool printed them.
+- Each process that the tool starts gets `PARSEC_LANE=1`, and the hooks do nothing in that process. Thus a Neon run in Antigravity does not trigger parsec's hooks.
+- The doctor shows a Codex group and an Antigravity group when that host has parsec. Each group shows the installed commit, the version of the CLI, and for Codex the trust status of parsec's hooks. If the doctor cannot read the head of the repository, the row says that it did not compare, and it is not red.
+- `doctor --update` refreshes parsec on each host that has it. After the Codex refresh, it trusts parsec's own Codex hooks again, because a Codex upgrade removes that trust. No update gets an API key from your environment.
+- Run the release refresh from the repository with `python tools/parsec.py doctor --update`. An installed copy of version 0.1.66 refreshes no plugin.
+- The line limit of the tool is now 1,510 (was 1,331). The hooks script limit is now 160 (was 116), and the test limit is now 2,019 (was 1,794). The word limit is now 16,885 in all (was 15,973).
+
 ## v0.1.66 (2026-12-16)
 
 You can now run the diff gate from a Codex or an Antigravity session, not only from Claude Code. The gate is the same on each host: the Opus pre-review, then Neon, Sol and Astra, then the Fable last look. The tool finds the host by itself. This is part one of two. The design debate and the hook guards outside Claude Code come in part two.

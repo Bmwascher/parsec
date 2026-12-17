@@ -1,7 +1,7 @@
 """Tests for tools/hooks.py and hooks/hooks.json (specs: dev/reviews/10-16-hooks in this repo; 10-17-stop-hook-unposted-block in the parsec docs folder, outside it). Field audit 4, 2026-10-15:
 the reread after a compaction held 2 of 31 times; Moving Day phase 10 tasks 16, 19 and 23 built on Sonnet because a parsec dispatch set model;
 on 2026-10-17 a round block went to the author unposted. Each test runs the command that hooks/hooks.json names, so the wiring is under test."""
-import json, pytest, shlex, shutil, subprocess, sys
+import json, os, pytest, shlex, shutil, subprocess, sys
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
@@ -21,14 +21,15 @@ def wiring():
     return json.loads((REPO / "hooks" / "hooks.json").read_text(encoding="utf-8"))
 
 
-def hook(event, payload, script=None):
-    """The command hooks.json names for the event, up to its `; exit 0`; returns (exit code, stdout bytes, stderr bytes)."""
+def hook(event, payload, script=None, args=None, lane=False):
+    """The command hooks.json names for the event, up to its `; exit 0` (or Antigravity's arguments, C6); returns (exit code, stdout bytes, stderr bytes)."""
     argv = shlex.split(wiring()["hooks"][event][0]["hooks"][0]["command"].split(";")[0].replace("${CLAUDE_PLUGIN_ROOT}", REPO.as_posix()))
     argv[0] = sys.executable
     if script:
         argv[1] = str(script)
     data = payload if isinstance(payload, bytes) else json.dumps(payload).encode("utf-8")
-    proc = subprocess.run(argv, input=data, capture_output=True)
+    env = {k: v for k, v in os.environ.items() if k != "PARSEC_LANE"} | ({"PARSEC_LANE": "1"} if lane else {})
+    proc = subprocess.run(argv[:2] + (args or argv[2:]), input=data, capture_output=True, env=env)
     return proc.returncode, proc.stdout, proc.stderr
 
 
@@ -216,3 +217,88 @@ def test_round_not_late_lets_turn_end(tmp_path, case):
              "cli round": (note(f"Sol R1 Design Round\nverdict: PASS\nreply: {f}\\reply.md"),),   # security review of 685a686: any tool result can print a row, so only a local round-shaped folder is read or quoted
              "unc path": (rec("result", "report path: \\\\parsec-test.invalid\\share\\rounds\\design-r1-fable\\reply.md"),)}.get(case, (prep(f),))
     assert hook("Stop", session(tmp_path, *lines, stop_hook_active=case == "continuation", last_assistant_message="Done."))[:2] == (0, b"")
+
+
+# any-driver part two: Codex's rollout (C1 to C3, C14), Antigravity's transcript (C6, C7, C13), blocks that share a heading (Sol design r1 F7, r2 F5; Astra r1 F2, r2 F13; Fable r1 F9), the lane mark (Q-N A)
+TWICE = ("after another block with the same heading line, and the replies hold that line fewer times than such blocks were printed", "in full, as is and outside a code block, with the additions the debate skill names, even if a reply of this turn already holds its heading line")
+GREEN, SAID = "### 🟢 Pre-flight: Sol · panel", f"{HEAD}\n\nCritical 0 · Important 3 · Minor 3"
+pre = lambda n: rec("result", f"{GREEN}\n\n**panel-{n}**\n\nnext: post the block above in chat now")   # two panels' green pre-flights: one heading, other text
+said = lambda n: rec("assistant", [{"type": "text", "text": "\n".join([GREEN] * n)}])
+numbered = lambda text: rec("result", [{"type": "text", "text": "\n".join(f"{n}\t{r}" for n, r in enumerate(text.splitlines(), 1))}])
+twice = lambda head: json.dumps({"decision": "block", "reason": f'parsec: the block that starts "{head}" was printed for you to post {TWICE[0]}. Post it now {TWICE[1]}, then end the turn.'}).encode("utf-8")
+BACKGROUND = (REPO / "evals" / "tests" / "fixtures" / "agy-background.jsonl").read_text(encoding="utf-8").splitlines()   # C13: the command moved to the background; its output is record 5, a SYSTEM_MESSAGE
+AGY_ARGS = ["stop;", "exit", "0"]   # C6: cmd /c passes the tail to python
+cont = lambda head: json.dumps({"decision": "continue", "reason": json.loads(DECISION)["reason"].replace(HEAD, head)}).encode("utf-8")
+
+
+def cx(kind, text):                                  # one Codex rollout record in the measured shape (C3)
+    payload = {"type": "custom_tool_call_output", "output": [{"type": "input_text", "text": "Script completed\nWall time 1.0 seconds\nOutput:\n"}, {"type": "input_text", "text": text}]} if kind == "output" else \
+        {"type": "custom_tool_call", "name": "exec", "input": text} if kind == "call" else {"type": "message", "role": kind, "content": [{"type": "output_text" if kind == "assistant" else "input_text", "text": text}]}
+    return json.dumps({"type": "response_item", "payload": payload}, ensure_ascii=False)
+
+
+def rollout(tmp_path, *lines, **fields):
+    (path := tmp_path / "rollout-2026-12-16T01-00-00-x.jsonl").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return {"session_id": "s", "transcript_path": str(path), **fields}
+
+
+def ag(kind, content, **extra):                      # one Antigravity transcript record in the measured shape (C7)
+    return json.dumps({"step_index": 0, "source": "SYSTEM" if kind == "SYSTEM_MESSAGE" else "MODEL", "type": kind, "status": "DONE", "content": content, **extra}, ensure_ascii=False)
+
+
+def agy(tmp_path, *lines, **fields):
+    (path := tmp_path / "transcript_full.jsonl").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return {"conversationId": "c", "transcriptPath": str(path), "continuationActive": False, "terminationReason": "NO_TOOL_CALL", "fullyIdle": True, **fields}
+
+
+@pytest.mark.parametrize("lines,fields,want", [((cx("developer", "skills"), cx("output", BLOCK)), OFF, DECISION), (("not json", cx("output", BLOCK)), OFF, DECISION),   # a bad first record never hides the host (Sol design r2 F6)
+                                               ((cx("output", json.dumps({"chunk_id": "a", "exit_code": 0, "output": BLOCK.replace("\n", "\r\n")})),), OFF, DECISION),   # C14: a script that printed text(r)
+                                               ((cx("output", BACKGROUND[4]),), OFF, b""), ((cx("output", BLOCK), cx("output", BACKGROUND[4])), OFF, DECISION),   # a saved transcript line read as evidence (Astra design r2 F12)
+                                               ((cx("output", BLOCK), cx("assistant", SAID)), OFF, b""), ((cx("output", json.dumps({"output": BLOCK})), cx("assistant", HEAD)), OFF, b""),
+                                               ((cx("output", BLOCK),), {"stop_hook_active": True}, b"")])
+def test_codex_stop(tmp_path, lines, fields, want):
+    assert hook("Stop", rollout(tmp_path, *lines, **fields, last_assistant_message="Done.")) == (0, want, b"")
+
+
+@pytest.mark.parametrize("lines,fields,want", [((pre(1), said(1), pre(2)), OFF, twice(GREEN)), ((pre(1), pre(2), said(1)), OFF, twice(GREEN)), ((pre(1), pre(2), said(2)), OFF, b""),
+                                               ((pre(1), said(1), pre(1), numbered(json.loads(pre(1))["message"]["content"][0]["content"])), OFF, b""),   # the same block again, as a numbered Read too (Fable design r1 F9)
+                                               ((pre(1), pre(2), said(1)), {**OFF, "last_assistant_message": GREEN}, twice(GREEN)), ((pre(1), pre(2)), {**OFF, "last_assistant_message": GREEN}, twice(GREEN)), ((pre(1), pre(2), said(1)), {**OFF, "last_assistant_message": GREEN + "\n\nthe second"}, b""),   # one post counted once; the transcript lags (Astra design r1 F2)
+                                               ((NOTE, POSTED, numbered(BLOCK)), OFF, b"")])
+def test_same_heading_blocks(tmp_path, lines, fields, want):
+    assert hook("Stop", session(tmp_path, *lines, **fields))[:2] == (0, want)
+
+
+def test_same_heading_with_late_round(tmp_path):
+    [f] = rounds(tmp_path, "f/rounds/design-r2-fable")
+    got = json.loads(hook("Stop", session(tmp_path, pre(1), said(1), pre(2), prep(f), **OFF, last_assistant_message="Done."))[1])["reason"]
+    assert got == json.loads(late([f], GREEN))["reason"].replace("and no reply in the transcript holds that line", TWICE[0]).replace("as is, outside a code block, with the additions the debate skill names; its heading line alone if a reply of this turn already holds it", TWICE[1])
+
+
+def test_late_round_stays_in_claude_code(tmp_path):  # Sol design r1 F10
+    [f] = rounds(tmp_path, "f/rounds/design-r1-fable")
+    assert hook("Stop", rollout(tmp_path, cx("output", f"report path: {f}\\reply.md"), **OFF))[:2] == (0, b"")
+    assert hook("Stop", agy(tmp_path, ag("GENERIC", f"report path: {f}\\reply.md", exit_code=0)), args=AGY_ARGS)[:2] == (0, b"")
+
+
+READ = (lambda p: f"const r = await tools.exec_command({{cmd: \"Get-Content '{p}'\"}});\ntext(r.output);\n")((str(REPO)[0].swapcase() + str(REPO)[1:] + "\\skills\\debate\\SKILL.md").replace("\\", "\\\\"))
+
+
+@pytest.mark.parametrize("line,reread", [(cx("user", "Use the parsec:debate skill."), True), (cx("call", READ), True), (cx("developer", "- parsec:debate: (file: r14/debate/SKILL.md)"), False)])
+def test_codex_compaction(tmp_path, line, reread):   # C2, C3: the user names the skill, or an exec call reads its file; never the developer skill list
+    out = hook("SessionStart", rollout(tmp_path, line, source="compact"))[1]
+    assert out.startswith(b"driver rule 3: reread") if reread else out == b""
+
+
+@pytest.mark.parametrize("lines,fields,want", [((ag("GENERIC", BLOCK, exit_code=0),), {}, cont(HEAD)), ((ag("GENERIC", BLOCK, exit_code=0), ag("PLANNER_RESPONSE", SAID)), {}, b""),
+                                               ((ag("GENERIC", BLOCK, exit_code=0),), {"continuationActive": True}, b""), ((ag("GENERIC", BLOCK, exit_code=0),), {"terminationReason": "USER_CANCELED"}, b""),
+                                               (BACKGROUND, {}, cont("### 🟢 Pre-flight: Probe · design debate")), (BACKGROUND[:4], {"fullyIdle": False}, b""), (BACKGROUND, {"fullyIdle": False}, b""),   # C13
+                                               ((ag("SYSTEM_MESSAGE", "Stop hook blocked termination\n" + BLOCK), ag("GENERIC", "Status: DONE\nCommand output:\n" + BLOCK)), {}, b"")])   # never another system message or a manage_task copy
+def test_antigravity_stop(tmp_path, lines, fields, want):
+    assert hook("Stop", agy(tmp_path, *lines, **fields), args=AGY_ARGS) == (0, want, b"")
+
+
+def test_lane_run_prints_nothing(tmp_path):          # Q-N A (B17); an agy PreToolUse on invoke_subagent has no tool_input (B16)
+    assert hook("Stop", session(tmp_path, NOTE, **OFF), lane=True) == (0, b"", b"")
+    assert hook("Stop", agy(tmp_path, ag("GENERIC", BLOCK, exit_code=0)), args=AGY_ARGS, lane=True) == (0, b"", b"")
+    assert hook("SessionStart", session(tmp_path, SKILL_LINE), lane=True) == (0, b"", b"")
+    assert hook("PreToolUse", {"toolName": "invoke_subagent", "transcriptPath": "x"}, args=["agent;", "exit", "0"]) == (0, b"", b"")

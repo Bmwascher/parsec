@@ -6,7 +6,7 @@ One file per CLI and per model, holding only what a driver acts on, each fact da
 
 | Seat | Read | Where the id and effort live |
 |---|---|---|
-| `author` | `opus.md` | `agents/author.md` |
+| `author` | `opus.md` | `agents/author.md` (outside Claude Code the tool runs it on `claude -p`) |
 | `reviewer-opus` (outside Claude Code the tool runs it on `claude -p`) | `opus.md` | `agents/reviewer-opus.md` |
 | `reviewer-fable` (outside Claude Code the tool runs it on `claude -p`) | `fable.md` | `agents/reviewer-fable.md` |
 | Sol lane (second in each gate's chain, last when `codex_lane` names Astra; the default) | `codex-cli.md`, `sol.md` | `lanes.toml`, row `sol` |

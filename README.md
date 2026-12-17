@@ -119,7 +119,7 @@ The driver is your session itself, so every flow starts here. It sorts the reque
 ![Seat](https://img.shields.io/badge/seat-author-4c6ef5?style=flat-square)
 ![Model](https://img.shields.io/badge/Claude_Opus_5.5-high_effort-d97757?style=flat-square)
 
-Writes the spec. In the design debate it answers each finding with an edit or a refutation backed by evidence.
+Writes the spec. In the design debate it answers each finding with an edit or a refutation backed by evidence. When Codex or Antigravity drives, the tool's `author` command runs it on `claude -p` with the same model and effort; it may write only the feature folder's `spec.md`, and the tool reports any other change and reverts nothing.
 
 ### Reviewers
 
@@ -189,15 +189,25 @@ claude plugin install parsec@parsec
 
 Restart Claude Code afterwards so the skills load.
 
+To drive parsec from Codex or Antigravity as well, install it there once. The config stays `.claude/parsec.toml`.
+
+```powershell
+codex plugin marketplace add Bmwascher/parsec
+codex plugin add parsec@parsec
+agy plugin install https://github.com/Bmwascher/parsec
+```
+
+Codex runs parsec's hooks only once they are trusted, and an upgrade drops that trust; the doctor's update trusts them again.
+
 ### Check it
 
 ```text
 /parsec:doctor
 ```
 
-The table has two groups. **Claude Code** holds the plugin install, the Claude Code CLI and the config. The plugin install line compares the installed copy with the head of the repository the marketplace points at. If it says anything but `ok`, the plugin cache is stale; see [Releasing](#releasing). The Claude Code line is red when `claude --version` fails, and the config line is red when setup is owed. **Lane CLIs** has one row per CLI, and the row names every lane that the CLI serves, so astra and sol share the codex row. Worktree folders follow under **Worktrees** when there are any.
+**Claude Code** holds the plugin install, the Claude Code CLI and the config. The plugin install line compares the installed copy with the repository head: the head of Claude Code's marketplace clone, or, without one, the GitHub repository's head. `STALE` means the plugin cache is stale (see [Releasing](#releasing)); a white `not compared (repo head unknown)` means the head could not be read, for example offline, and turns nothing red. A **Codex** group and an **Antigravity** group follow when that host has parsec installed: the same install line, the host CLI's version, and for Codex a hook trust line, red until parsec's hooks are trusted. The Claude Code line is red when `claude --version` fails, and the config line is red when setup is owed. **Lane CLIs** has one row per CLI, and the row names every lane that the CLI serves, so astra and sol share the codex row. Worktree folders follow under **Worktrees** when there are any.
 
-The doctor also asks each CLI's source for its latest release: the npm registry for Claude Code, and the `latest` key of each lane in `lanes.toml`. For agy, the lane's `latest_after` names the text right before the version, so the doctor reads the version that the banner of agy's updater names after `Stable Version: `. A CLI that is behind gets an amber line under its row with both versions, and the output ends with `next: run /parsec:doctor update`. A lookup that fails adds `latest unknown` and never turns a row red. `/parsec:doctor update` runs `claude update`, then each CLI's own update command once, and names every lane it serves. The session posts the output as Markdown, so a red line stands out on a phone.
+The doctor also asks each CLI's source for its latest release: the npm registry for Claude Code, and the `latest` key of each lane in `lanes.toml`. For agy, the lane's `latest_after` names the text right before the version, so the doctor reads the version that the banner of agy's updater names after `Stable Version: `. A CLI that is behind gets an amber line under its row with both versions, and the output ends with a `next:` line that names the update (`/parsec:doctor update` in Claude Code, `doctor --update` elsewhere). A lookup that fails adds `latest unknown` and never turns a row red. `/parsec:doctor update` runs `claude update`, then the plugin refresh of each host that has parsec, then each CLI's own update command once, naming every lane it serves. Right after Codex's refresh it trusts parsec's Codex hooks again. No update gets a stray API key from the environment. The session posts the output as Markdown, so a red line stands out on a phone.
 
 <details>
 <summary><b>What a result looks like (2026-10-17, five CLIs behind)</b></summary>
@@ -210,6 +220,11 @@ The doctor also asks each CLI's source for its latest release: the npm registry 
 >   - 🟡 behind: 2.1.288 installed, 2.1.302 is out
 > - 🟢 **config:** ok
 >
+> **Codex**
+> - 🟢 **plugin install:** 0.1.37 at <commit>: ok
+> - 🟢 **Codex CLI:** codex-cli 0.159.2
+> - 🟢 **hook trust:** trusted (3 parsec entries)
+>
 > **Lane CLIs**
 > - 🟢 codex-cli 0.159.2, Logged in using ChatGPT: astra (gpt-6-astra, high), sol (gpt-6.1-sol, high)
 >   - 🟡 behind: 0.159.2 installed, 0.163.0 is out
@@ -220,7 +235,7 @@ The doctor also asks each CLI's source for its latest release: the npm registry 
 > - 🟢 agy 1.2.16, login in the first run's log: gemini (gemini-3.8-flash-high)
 >   - 🟡 behind: 1.2.16 installed, 1.4.2 is out
 >
-> next: run /parsec:doctor update: a CLI above is behind its latest release
+> next: run the doctor's update (`/parsec:doctor update` in Claude Code, `doctor --update` elsewhere): a CLI above is behind its latest release
 
 </details>
 
@@ -443,7 +458,7 @@ checkout: C:/.../_worktrees/KitnEssentials-keybind-export (made by build)
 
 ## The tool
 
-`tools/parsec.py` is one Python file, kept at or under 1,331 lines by a test. The skills call it, so you rarely need to. Every subcommand has `--help`, and exit code `64` means a usage or setup error, such as a missing config or an unknown lane.
+`tools/parsec.py` is one Python file, kept at or under 1,510 lines by a test. The skills call it, so you rarely need to. Every subcommand has `--help`, and exit code `64` means a usage or setup error, such as a missing config or an unknown lane.
 
 | Command | What it does |
 |---|---|
@@ -451,6 +466,7 @@ checkout: C:/.../_worktrees/KitnEssentials-keybind-export (made by build)
 | `round prepare` | Packages a round for an in-session seat (Opus, Fable) and prints the dispatch details |
 | `round collect` | Finishes a pending round, or marks it degraded or closed on Minor |
 | `round close` | Removes the feature's review worktrees |
+| `author` | Outside Claude Code, runs the spec's author on `claude -p`, resuming its session, and reports any change outside `spec.md` |
 | `verify` | Checks `spec.md` against the newest design record or amendment |
 | `remove-worktree` | Removes a non-primary worktree (a review worktree or the checkout `build` made), unlinking junctions first so nothing real is deleted; run it from outside that worktree |
 | `doctor` | The health table, one lane's pre-flight (`--lane`), or the updates (`--update`) |
@@ -485,7 +501,7 @@ Each rail exists because its failure happened at least once. The dates live in t
 |---|---|
 | After a compaction in a session that launched a parsec skill, a hook puts the driver rules and the ledger template back in Claude's context, under a line that says to reread the skill, the ledger and the notes | The reread after a compaction held in 2 of 31 phase chats; the misses cost a fresh author, a dropped diff round and about 45 ledger lines with wrong times |
 | A hook denies a `parsec:` agent dispatch that sets `model`, and tells Claude to dispatch again without it | Three builds ran on Sonnet because the dispatch named a model |
-| At the end of a turn, a hook checks that a reply in the transcript holds the newest block the tool printed for posting, a round summary or a pre-flight, and sends Claude back once to post it. A send-back for a block posted in that turn is answered with the block's heading line only | Sessions skipped the summary: 4 of 18 posted in Afterparty phases 2 to 4; on 2026-10-17 the Sol round 1 block went to the author unposted. Claude Code did not save 4 of 9 posts made before a tool call, so the hook sent those turns back and the block was posted twice |
+| At the end of a turn, a hook checks that a reply in the transcript holds the newest block the tool printed for posting, a round summary or a pre-flight, and sends Claude back once to post it. A send-back for a block posted in that turn is answered with the block's heading line only, except when another block with the same heading came first: then the block is posted again in full | Sessions skipped the summary: 4 of 18 posted in Afterparty phases 2 to 4; on 2026-10-17 the Sol round 1 block went to the author unposted. Claude Code did not save 4 of 9 posts made before a tool call, so the hook sent those turns back and the block was posted twice |
 | At the end of a turn, a hook checks each Opus or Fable round this session prepared: if its `reply.md` is written and the round is not collected, it sends Claude back once to collect each round whose reviewer has handed back, post the blocks in one reply and go on, or else to wait for the reviewer. It reads only a round folder on a fixed local drive, reached through no link or junction, and follows no linked file, never a network path; it names a round by its feature folder, `rounds` and its own name (a standalone panel's without `panels`, which the reason says to add for `round collect`), and counts it only when each of those names uses ASCII letters, digits, `_`, `.` and `-` | On 2026-11-25 a session saw Fable's reply, ended its turn to wait for the run time, and sat idle for 3 hours 51 minutes |
 
 The three hooks are in `hooks/hooks.json` and run `tools/hooks.py`. If a hook hits any error, it prints nothing to Claude, exits 0 and Claude Code carries on; a missing script still leaves Python's error on stderr. `"disableAllHooks": true` in your settings turns them off, along with every other hook.
@@ -510,11 +526,11 @@ The plugin stays lean because its size limits fail the build. An addition that w
 
 | What | Limit |
 |---|---|
-| `tools/parsec.py` | 1,331 lines |
-| `tools/hooks.py` | 116 lines |
-| All tests | 1,794 lines |
+| `tools/parsec.py` | 1,510 lines |
+| `tools/hooks.py` | 160 lines |
+| All tests | 2,019 lines |
 | The frozen checkers | 522 lines |
-| All skill, template, agent and model prose | 15,973 words |
+| All skill, template, agent and model prose | 16,885 words |
 | Any one skill | 2,552 words |
 
 The notes for the Muse and Kimi lanes are not counted, because a session reads them only when that lane runs: Muse as the backup, Kimi by name.
@@ -534,11 +550,11 @@ The plugin cache is keyed on the version string, so a missed bump means a stale 
 1. Add a `## vX.Y.Z (date)` section at the top of [`CHANGELOG.md`](CHANGELOG.md), written in plain STE-checked English.
 2. Bump `version` in [`.claude-plugin/plugin.json`](.claude-plugin/plugin.json) as the **last commit before the Fable last look**.
 3. After the merge to `main`, the release workflow tags the version and publishes its changelog section. A push that doesn't change the version releases nothing.
-4. Refresh and update the local install, then confirm with `/parsec:doctor` that the installed commit matches the repository head:
+4. After the push, refresh parsec on every installed host with the repository's own tool, never an installed copy (one release behind, it may refresh no plugin at all), then run the doctor again, as the update prints its table before it refreshes anything, and confirm that each installed commit matches the repository head:
 
    ```powershell
-   claude plugin marketplace update parsec
-   claude plugin update parsec@parsec
+   python tools/parsec.py doctor --update
+   python tools/parsec.py doctor
    ```
 
 <details>

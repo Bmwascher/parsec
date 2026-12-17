@@ -7,7 +7,7 @@ No shell parses a prompt: every CLI starts from an argument list, the brief reac
 codex on standard input as bytes, and the tool finds lanes.toml and lanes/ from __file__.
 Every dated comment names the failure the line prevents; the design is step 4 of the
 rethink notes (2026-09-22)."""
-import argparse, contextlib, datetime as dt, hashlib, json, os, re, shutil, sqlite3, subprocess, sys, threading, time, tomllib, urllib.request, uuid
+import argparse, contextlib, datetime as dt, hashlib, json, os, queue, re, shutil, sqlite3, subprocess, sys, tempfile, threading, time, tomllib, urllib.request, uuid
 from pathlib import Path
 
 PLUGIN = Path(__file__).resolve().parent.parent
@@ -21,6 +21,10 @@ KINDS = ("design", "prereview", "diff", "lastlook", "panel")
 CLI_LANES = ("astra", "sol", "kimi", "muse", "neon")
 AGENT_OF = {"opus": "reviewer-opus", "fable": "reviewer-fable"}
 HOSTS = {"claude": ("Claude Code", "CLAUDECODE"), "codex": ("Codex", "CODEX_THREAD_ID"), "agy": ("Antigravity", "ANTIGRAVITY_AGENT")}   # the driving host's marker in the commands it runs (2026-12-15, evidence/host-probe); never CODEX_CI, which codex exec alone may set
+PARSEC_SOURCE = "https://github.com/Bmwascher/parsec"   # part two C5: every host installs from it (Codex's record names it as source); a test points it at the fixture repository
+HOST_UPDATES = {"claude": (["plugin", "marketplace", "update", "parsec"], ["plugin", "update", "parsec@parsec"]), "codex": (["plugin", "marketplace", "upgrade", "parsec"],),
+                "agy": (["plugin", "install", PARSEC_SOURCE],)}   # C5: agy refuses parsec@<url>; C10 (each runs with no prompt) is owed at the release
+RPC_SECONDS = 15                                 # codex_trust's one deadline; a test overrides it
 MARKERS = {"FIX": "🔴", "PASS": "🟢", "ESCALATE": "🟡", "BLIND": "🟡"}   # the debate skill's summary shape; NONE and WROTE-FILES are white
 VERDICTS = ("PASS", "FIX", "ESCALATE", "BLIND")
 SHELL_READS = "you may run read-only commands that read the tree or its history (git show, git log, git grep; rg is not on this sandbox's PATH); never a build, a test, a write or a fetch"   # 2026-09-23 audit: a driver's command ban cost a Sol round; 2026-09-28 audit: "not installed" was raised as a finding four times
@@ -42,6 +46,8 @@ AGY_ICONS = (b"\x00\x00\x01\x00", b"\x00\x00\x02\x00")   # 2026-12-05 P1: agy ty
 SEAT_FLAGS = ["-p", "--output-format", "text",   # C4 (2026-12-15, evidence/seat-probe): the brief on standard input, the final message alone, nothing on either stream before the end
               "--safe-mode",                     # C6: no CLAUDE.md, installed plugins (parsec's hooks) or MCP servers, on Brandon's login
               "--restricted", "--tools", "Read,Grep,Glob"]   # C5, C8: no shell, write, edit or fetch, a refused call leaving the run going; the file tools confined to the working folders
+AUTHOR_FLAGS = [*SEAT_FLAGS[:4], "--restricted", "--tools", "Read,Grep,Glob,Write,Edit", "--permission-mode", "dontAsk",   # any-driver C9 (2026-12-16, evidence/probe-author): every write or edit the rule below does not allow is a tool error, and the run goes on
+                "--allowedTools", "Edit(/spec.md)"]   # C9: the feature folder's top-level spec.md alone; the bare Edit(spec.md) and Edit(./spec.md) let a subfolder's spec.md through; the one Edit rule covers Write
 PROMPT = "Read the file .parsec/brief.md and follow it exactly."   # kimi, muse and neon; nothing a driver typed reaches an argument list
 CONTINUITY = ("\n- This is a resumed round: above the VERDICT line, one line starting `CONTINUITY:` naming the verdict word of your most recent "
               "earlier round in this debate and one finding you raised there, or \"no findings\" if you raised none.\n")   # 2026-09-28 audit: gk-4's derived briefs lost it
@@ -74,8 +80,10 @@ def read_text(path):
     return Path(path).read_text(encoding="utf-8", errors="replace")
 
 
-def write_json(path, data):
-    Path(path).write_text(json.dumps(data, indent=1, ensure_ascii=False), encoding="utf-8", newline="\n")
+def write_json(path, data):                     # any-driver B9 (Sol design r1 F5): a tool ended mid-write leaves the whole record or none, never a part records() cannot parse
+    fd, tmp = tempfile.mkstemp(dir=Path(path).parent, prefix=Path(path).name + ".", suffix=".tmp")   # a new name, made exclusively: never a file an author left there (Sol diff r1 F1)
+    with open(fd, "w", encoding="utf-8", newline="\n") as f: f.write(json.dumps(data, indent=1, ensure_ascii=False))
+    os.replace(tmp, path)
 
 
 def read_json(path):
@@ -135,10 +143,10 @@ def lane_row(name):
 
 def agent_seat(lane):
     """A Claude seat's model and effort live in its agent file, the one authority."""
-    text = read_text(PLUGIN / "agents" / f"{AGENT_OF[lane]}.md")
+    text = read_text(PLUGIN / "agents" / f"{(name := AGENT_OF.get(lane, lane))}.md")   # any-driver part two: "author" reads agents/author.md
     head = text.split("---")[1] if text.startswith("---") else ""
     keys = dict(re.findall(r"^(\w+):\s*(.+?)\s*$", head, re.M))
-    return keys.get("model", "unknown"), keys.get("effort", "unknown"), AGENT_OF[lane]
+    return keys.get("model", "unknown"), keys.get("effort", "unknown"), name
 
 
 def host(given):
@@ -200,6 +208,7 @@ def child_env():
     env["NO_COLOR"] = "1"
     env["MUSE_NO_AUTO_UPDATE"] = "1"             # 2026-10-12: the muse launcher's background update must not land mid-debate
     env["AGY_CLI_DISABLE_AUTO_UPDATE"] = "true"  # old item 112: the literal true; agy's updater opened a console over the run (2026-09-17)
+    env["PARSEC_LANE"] = "1"                     # Q-N A: parsec's hooks do nothing in a lane's or a seat's run; an agy hook inherits this environment (C11)
     return env
 
 
@@ -215,9 +224,24 @@ def installed_entry():
     return None, {}
 
 
+def host_install(key):
+    """(version, commit, folder) of parsec in Codex's or Antigravity's install, or None for a missing or malformed record (part two C5; 2026-09-23, Astra)."""
+    try:
+        if key == "codex":                       # one folder per version; vkey, as text order puts 0.1.9 after 0.1.66
+            folder = max((p for p in (Path.home() / ".codex" / "plugins" / "cache" / "parsec" / "parsec").iterdir() if p.is_dir() and re.fullmatch(VERSION, p.name)), key=lambda p: vkey(p.name))
+            return folder.name, re.fullmatch(r"[0-9a-f]{40}", rev := read_json(folder / ".codex-marketplace-install.json")["revision"])[0], folder   # a revision that is no commit is no record (Sol diff r1 F4)
+        folder = Path.home() / ".gemini" / "config" / "plugins" / "parsec"   # a git clone whose plugin.json names no commit (C5)
+        r = git(["rev-parse", "HEAD"], folder) if (folder / ".git").exists() else None   # never a parent folder's repository
+        return re.fullmatch(VERSION, read_json(folder / "plugin.json")["version"])[0], r.stdout.strip() if r and not r.returncode else "", folder
+    except Exception:
+        return None
+
+
 def behind():
     """2026-09-23: three phase sessions ran 0.1.6 for hours after 0.1.7 was installed; a skill names the path it loaded."""
     try:
+        if any(PLUGIN.resolve().is_relative_to(Path.home().joinpath(*w).resolve()) for w in ((".codex", "plugins"), (".gemini", "config", "plugins"))):
+            return None                          # part two B21: another host's copy is compared with its own record by the doctor, never with Claude Code's
         entry = installed_entry()[1]
         mine, inst = read_json(PLUGIN / ".claude-plugin" / "plugin.json")["version"], entry.get("version")
         return (f"this tool is parsec {mine}, but {inst} is installed: this session's skills and templates stay at {mine} until a new session, "   # 2026-09-25 audit: a re-invoked skill kept its old path (fld-7, fld-13)
@@ -603,7 +627,11 @@ def muse_argv(row, session):
 
 def seat_argv(model, effort, session, resumed, read):   # C7: --effort; C8: an --add-dir per folder context.md names, as the file tools reach no other
     return [program({"command": CLAUDE}), *CLAUDE[1:], *SEAT_FLAGS, "--model", model, "--effort", effort, "--resume" if resumed else "--session-id", session,
-            *[a for d in sorted({str(p.parent if p.is_file() else p) for p in read if p.exists()}) for a in ("--add-dir", d)]]   # Sol diff r1 F2, r2 F2: only a file grants its parent; a missing path, or one moved during these checks, grants nothing wider
+            *add_dirs(read)]
+
+
+def add_dirs(read):                              # Sol diff r1 F2, r2 F2: only a file grants its parent; a missing path, or one moved during these checks, grants nothing wider
+    return [a for d in sorted({str(p.parent if p.is_file() else p) for p in read if p.exists()}) for a in ("--add-dir", d)]
 
 
 def icon_files(roots):   # each root a file or a folder; 2026-12-05 P3, P5: the Neon lane denies each such file by its exact path, as agy matched no glob (P2)
@@ -800,6 +828,91 @@ def prepare(args, launch):
         print(f"report path: {folder / 'reply.md'}")
         return 0
     return run_round(args, primary, fdir, folder, pending, tree, read)
+
+
+def checkout_entries(checkout, feature_rel):
+    """The checkout's status entries less the feature folder's: -z quotes no path, and --no-renames makes a rename its two paths (any-driver B6, Sol design r2 F3)."""
+    out = git_out(["status", "--porcelain", "-z", "--no-renames", "--ignored", "--untracked-files=all"], checkout).split("\0")
+    return {e for e in out if e and not (feature_rel and (e[3:] == feature_rel or e[3:].startswith(feature_rel + "/")))}
+
+
+def author_calls(session, start):
+    """The file_path of each Write and Edit call in the assistant records the session file gained from `start`; None when that cannot be read (any-driver B6: K4)."""
+    try:
+        data = f.read_bytes() if (f := claude_session_file(session)) else b""
+    except OSError:
+        return None
+    calls, seen = [], False
+    for line in data[start:].splitlines() if len(data) >= start else []:
+        try:
+            r = json.loads(line)
+        except ValueError:                       # a line that is no record is skipped, as tools/hooks.py skips one
+            continue
+        if isinstance(r, dict) and r.get("type") == "assistant" and isinstance(m := r.get("message"), dict):
+            seen = True
+            calls += [b["input"]["file_path"] for b in (m.get("content") if isinstance(m.get("content"), list) else []) if isinstance(b, dict) and b.get("type") == "tool_use"
+                      and b.get("name") in ("Write", "Edit") and isinstance(b.get("input"), dict) and isinstance(b["input"].get("file_path"), str)]
+    return calls if seen else None             # a run that ends always adds its reply's assistant record
+
+
+def author(args):
+    """The spec's author on claude -p outside Claude Code (any-driver part two, S2): only spec.md is its to write (C9); any other change is reported, never reverted."""
+    drv = host(args.driver)                      # B8: before the config, so the refusal shows before setup too
+    if drv[0] == "claude":
+        raise Exit(64, "under Claude Code the author is a subagent: dispatch agents/author.md (brainstorm)")
+    primary = primary_of(args.repo)
+    cfg = load_config(primary)
+    fdir, _ = feature_dir(cfg, primary, args.feature)
+    if not Path(args.prompt).is_file(): raise Exit(64, f"prompt not found: {args.prompt}")
+    prog = program({"command": CLAUDE})
+    mine = [r for r in records(fdir) if r.get("kind") == "author"]
+    n, last = 1 + max((r["round"] for r in mine), default=0), None if args.fresh or not mine else mine[-1].get("session")
+    session, resumed, folder = last or str(uuid.uuid4()), bool(last), fdir / "rounds" / f"author-r{n}"
+    try:                                         # Q-G2 A (Sol diff F2, Astra diff r1 F1): a live run's lock is held open, so Windows refuses its deletion; of two runs started at once only one creates it
+        (lock := Path(tempfile.gettempdir()) / f"parsec-author-{hashlib.sha256(os.path.normcase(folder.resolve()).encode()).hexdigest()[:16]}.lock").unlink(missing_ok=True)   # outside the feature folder, so never a file the author check names (Astra diff r2 F11)
+        hold = open(lock, "xb")                  # held until the record is written
+    except (PermissionError, FileExistsError) as e:
+        raise Exit(64, f"author r{n} is still running in {folder} (another author command of this feature): wait for it to end") from e
+    if (folder / "record.json").exists(): hold.close(); raise Exit(64, f"author r{n} ended while this run read the records: run it again")   # Astra diff r2 F10: a round chosen before the lock
+    if folder.exists(): dead_rename(folder)      # B9: a run the host or Brandon ended left no record.json
+    folder.mkdir(parents=True)
+    sent = Path(args.prompt).read_bytes()
+    if not resumed:                              # the body names templates/spec.md "in this plugin's folder"
+        sent = f"{read_text(PLUGIN / 'agents' / 'author.md').split('---', 2)[2].strip(chr(10))}\n\nThis plugin's folder: {PLUGIN}\n\n".encode() + sent
+    (folder / "prompt.md").write_bytes(sent)
+    top = Path(git_out(["rev-parse", "--show-toplevel"], args.repo).strip()).resolve()
+    read = [resolve_under(primary, cfg["docs_root"]), top, PLUGIN, *(resolve_under(primary, c["path"]) for c in cfg.get("context", []))]   # a reference-code folder whole: the author has no --reference
+    frel = fdir.resolve().relative_to(top).as_posix() if fdir.resolve().is_relative_to(top) else None
+    snap = lambda: {r: (s.st_size, s.st_mtime_ns) for p in fdir.rglob("*") if p.is_file() and (r := p.relative_to(fdir).as_posix()) not in (f"rounds/author-r{n}/reply.md", f"rounds/author-r{n}/transcript.log") for s in [p.stat()]}
+    entries, files, start = checkout_entries(top, frel), snap(), (f.stat().st_size if resumed and (f := claude_session_file(session)) else 0)
+    (model, effort, agent), reply, transcript, t0 = agent_seat("author"), folder / "reply.md", folder / "transcript.log", stamp()
+    code, secs = run_child([prog, *CLAUDE[1:], *AUTHOR_FLAGS, "--model", model, "--effort", effort, "--resume" if resumed else "--session-id", session, *add_dirs(read)],
+                           fdir, child_env(), folder / "prompt.md", reply, transcript, lambda: [transcript, reply, claude_session_file(session)])
+    after = snap()
+    changes = [(e, top / e[3:]) for e in sorted(checkout_entries(top, frel) - entries)] + [
+        (f"{r} ({'added' if r not in files else 'removed' if r not in after else 'changed'})", fdir / r) for r in sorted(files.keys() | after.keys()) if r != "spec.md" and files.get(r) != after.get(r)]
+    norm, spec_changed, calls = lambda p: os.path.normcase(os.path.realpath(p)), files.get("spec.md") != after.get("spec.md"), author_calls(session, start)
+    named = None if calls is None or spec_changed and norm(fdir / "spec.md") not in {norm(fdir / c) for c in calls} else {norm(fdir / c) for c in calls}   # K4: no call can be told apart, so every change counts as the author's
+    wrote = [l for l, p in changes if named is None or norm(p) in named]   # with --untracked-files=all git lists each file of an ignored folder on its own line (Opus pre-review F2)
+    others = [l for l, _ in changes if l not in wrote]   # K5: another phase, the driver or Brandon changed it during the run
+    if (rec := folder / "record.json").exists():  # K4: another process wrote it (B6); its bytes are kept for Brandon
+        k = dead_rename(rec)
+        wrote, others = [[f"rounds/author-r{n}/record.json.dead{k} " + l.partition(" ")[2] if l.casefold().startswith(f"rounds/author-r{n}/record.json ") else l for l in x] for x in (wrote, others)]   # any case, as Windows reads it (Astra diff r2 F12)
+    write_json(rec, {"kind": "author", "round": n, "agent": agent, "model": model, "effort": effort, "session": session, "resumed": resumed, "driver": drv[0], "start": t0, "end": stamp(),
+                     "seconds": secs, "cli_exit": code, "timeout": code is None, "spec_changed": spec_changed, "wrote": wrote, "others": others})   # no verdict: verify, prepare and collect read nothing new
+    said, warnings = "changed" if spec_changed else "unchanged", []
+    ledger_line(fdir, f"author r{n}: spec.md {said}" + ", TIMEOUT" * (code is None) + (f", WROTE-FILES: {'; '.join(wrote[:5])}" if wrote else "")
+                + (f", OTHER-CHANGES: {'; '.join(others[:5])}" if others else "") + f", rounds\\author-r{n}\\reply.md", warnings)
+    print((read_text(reply).rstrip("\n") if reply.is_file() else "") or "(no reply)")
+    print(f"Author R{n}: spec.md {said} · cli exit {'none' if code is None else code} · {secs} s · {'resumed' if resumed else 'fresh'} session {session}")
+    warnings = [f"the {CAP_SECONDS // 60}-minute cap ended the run: the next author run resumes it and asks it to finish (brainstorm)"] * (code is None) + warnings
+    warnings += ["the author's session file was not read (missing, unreadable, or no assistant record or spec.md call of this run), so every change counts as the author's"] * (named is None and (bool(changes) or spec_changed))   # Astra diff r1 F3: also when only spec.md changed
+    warnings += [f"the author wrote outside spec.md: {'; '.join(wrote)}: stop and ask Brandon, and never discard them"] * bool(wrote)
+    print("".join(f"warning: {w}\n" for w in warnings), end="")
+    if others: print(f"note: changed during the author's run by no Write or Edit call of the author (another phase, the driver or Brandon): {'; '.join(others)}")
+    if code != 0: print("transcript tail:\n" + "\n".join(read_text(transcript).splitlines()[-5:]))
+    hold.close(); lock.unlink()
+    return 66 if wrote else 67 if code is None else code
 
 
 def run_round(args, primary, fdir, folder, pending, tree, read):
@@ -1012,7 +1125,7 @@ def probe(argv, env=None, timeout=10, stdin_text=None, whole=False):
         so, se = p.communicate(stdin_text, timeout)
     except subprocess.TimeoutExpired:
         kill_tree(p)                             # 2026-12-03: run() ended cmd.exe alone at the limit, then waited on the pipes that codex.CMD's child held (35.2 s, not 10); the tree is found while cmd.exe lives (Opus pre-review F1)
-        return None, "timed out after 10 s"
+        return None, f"timed out after {timeout} s"   # Astra diff r1 F7: an update's limit is 600 s
     out = so if whole and not p.returncode else (so + se).strip()   # P11: agy models' rows are standard output, as printed; a line on standard error is no row (Sol F7, Astra F9); unstripped, so no row moves to a line start (Astra F29)
     return p.returncode, out if whole else out.splitlines()[0] if out else ""
 
@@ -1072,6 +1185,49 @@ def codex_quota(cmd):
         if p:
             kill_tree(p)                         # on every path, a broken pipe included; the tree, since codex is a .CMD (2026-09-22 review, r2)
     return out
+
+
+def codex_trust(cmd, write):
+    """parsec's Codex hook entries (codex app-server hooks/list) and, with write, trust for each one not trusted (config/batchWrite), then the list again;
+    (statuses, None) or (None, why). Only parsec's own entries from the folder Codex's record names (Brandon, Q-T B; C1)."""
+    p, lines, end = None, queue.Queue(), time.monotonic() + RPC_SECONDS
+    def ask(i, method, params):
+        p.stdin.write((json.dumps({"id": i, "method": method, "params": params}) + "\n").encode("utf-8")); p.stdin.flush()
+        while (left := end - time.monotonic()) > 0:
+            try:
+                m = json.loads(lines.get(timeout=left))
+            except queue.Empty:
+                break
+            except ValueError:
+                continue
+            if isinstance(m, dict) and m.get("id") == i:
+                if "error" in m or not isinstance(m.get("result"), dict):
+                    raise Exit(1, f"{method} answered an error")
+                return m["result"]
+        raise Exit(1, f"no answer to {method} in {RPC_SECONDS} s")
+    def mine(res):
+        if not (rec := host_install("codex")):
+            raise Exit(1, "no parsec record in Codex")
+        root = os.path.normcase(os.path.realpath(rec[2])) + os.sep
+        if not (found := list({h["key"]: h for d in res.get("data") or [] for h in d.get("hooks") or [] if h.get("pluginId") == "parsec@parsec" and str(h.get("key")).startswith("parsec@parsec:hooks/hooks.json:")
+                               and os.path.normcase(os.path.realpath(str(h.get("sourcePath")))).startswith(root)}.values())):
+            raise Exit(1, "no parsec entry")     # the read after the write too (Sol diff r2 F10)
+        return found
+    try:
+        p = subprocess.Popen([shutil.which(cmd[0]), *cmd[1:], "app-server", "--stdio"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=child_env(), creationflags=NO_WINDOW)
+        threading.Thread(target=lambda: [lines.put(l) for l in iter(lambda: p.stdout.readline((1 << 20) + 1), b"") if len(l) <= 1 << 20], daemon=True).start()   # a line over 1 MiB is no answer, as codex_quota reads
+        ask(1, "initialize", {"clientInfo": {"name": "parsec-doctor", "version": "0"}, "capabilities": {"experimentalApi": True}})
+        p.stdin.write(b'{"method": "initialized"}\n'); p.stdin.flush()
+        hooks = mine(ask(2, "hooks/list", {"cwds": [os.getcwd()]}))
+        if write and (todo := [h for h in hooks if h.get("trustStatus") != "trusted"]):   # the two halves of currentHash, as Codex's hooks screen writes them (C1)
+            ask(3, "config/batchWrite", {"edits": [{"keyPath": f"hooks.state.{json.dumps(h['key'])}.{k}", "mergeStrategy": "upsert", "value": v} for h in todo for k, v in zip(("trusted_hash", "trusted_content_hash"), h["currentHash"].split("/", 1))]})
+            hooks = mine(ask(4, "hooks/list", {"cwds": [os.getcwd()]}))
+        return [str(h.get("trustStatus")) for h in hooks], None
+    except Exception as e:                       # no answer, an error answer, or a codex that cannot start, a broken pipe, an answer of another shape: not read, never a crash
+        return None, str(e) if isinstance(e, Exit) else f"{type(e).__name__}: {e}"[:160]
+    finally:
+        if p:
+            kill_tree(p)
 
 
 def agy_quota(cmd):
@@ -1194,15 +1350,31 @@ def doctor(args):
     mkt, entry = installed_entry()
     known = Path.home() / ".claude" / "plugins" / "known_marketplaces.json"   # 2026-09-23: the cached copy is no git checkout, so /parsec:doctor always said STALE
     try:
-        src = Path(read_json(known)[mkt]["installLocation"])
-    except Exception:                            # no marketplace record, or a malformed one: the plugin folder (2026-09-23 pre-review)
-        src = PLUGIN
-    head = git(["rev-parse", "HEAD"], src if src.is_dir() else PLUGIN).stdout.strip() or "unknown"
+        src = Path(read_json(known)[mkt or "parsec"]["installLocation"])   # the marketplace stays registered when Claude Code's plugin is removed (Sol diff r1 F3)
+        head = git(["rev-parse", "HEAD"], src).stdout.strip() if (clone := src.is_dir()) else ""
+    except Exception:                            # no marketplace record, or a malformed one (2026-09-23 pre-review)
+        head, clone = "", False
+    if not head:                                 # part two B18: the source's head, never PLUGIN's, which is Codex's or Antigravity's own clone when the doctor runs there
+        code, line = probe(["git", "ls-remote", PARSEC_SOURCE, "HEAD"], env=child_env())
+        head = line.split()[0] if code == 0 and re.fullmatch(r"[0-9a-f]{40}\tHEAD", line) else None   # None: offline, a timeout, no such source
+    def install(ver, sha, fix):                  # old item 65; 2026-09-22 17:16
+        return (f"- {'🟢' if sha == head else '🔴' if head else '⚪'} **plugin install:** {ver} at {sha[:8]}: "
+                + ("ok" if sha == head else f"STALE (repo head {head[:8]}; {fix})" if head else "not compared (repo head unknown)"))   # unknown: neither red nor amber, and no update hint
     sha = entry.get("gitCommitSha") if isinstance(entry.get("gitCommitSha"), str) else ""   # a null commit crashed the doctor (2026-09-23, Astra r2)
-    ok = sha == head
-    out = ["**Claude Code**", f"- {'🟢' if ok else '🔴'} **plugin install:** " + (f"{entry.get('version')} at {sha[:8]}: " + ("ok" if ok else f"STALE (repo head {head[:8]}; the cache is keyed by version: bump it, then claude plugin update)") if entry else "not installed")]   # old item 65; 2026-09-22 17:16
+    out = ["**Claude Code**", install(entry.get("version"), sha, "the cache is keyed by version: bump it, then claude plugin update") if entry else "- 🔴 **plugin install:** not installed"]
     code, ver = probe(CLAUDE + ["--version"], env=child_env())
-    out += [f"- {'🟢' if code == 0 else '🔴'} **Claude Code:** {ver}" + freshness(code == 0, ver, CLAUDE_LATEST), f"- {conf}", "", "**Lane CLIs**"]   # two groups (Brandon, 2026-10-17: "Q1-A Lane CLIs")
+    out += [f"- {'🟢' if code == 0 else '🔴'} **Claude Code:** {ver}" + freshness(code == 0, ver, CLAUDE_LATEST), f"- {conf}"]
+    hosts = {k: rec for k in ("codex", "agy") if (rec := host_install(k))}
+    ccmd, acmd = (rows[n]["command"] if k in hosts else None for k, n in (("codex", "sol"), ("agy", "neon")))   # read once, before any refresh replaces PLUGIN's lanes.toml (C10, C15)
+    for k, cli in (("codex", ccmd), ("agy", acmd)):
+        if k in hosts:
+            code, ver = probe(cli + ["--version"], env=child_env())
+            out += ["", f"**{HOSTS[k][0]}**", install(hosts[k][0], hosts[k][1], "doctor --update refreshes it"), f"- {'🟢' if code == 0 else '🔴'} **{HOSTS[k][0]} CLI:** {ver}"]
+            if k == "codex":
+                st, why = codex_trust(ccmd, False)
+                out.append(f"- 🟢 **hook trust:** trusted ({len(st)} parsec entries)" if st and set(st) == {"trusted"} else f"- 🔴 **hook trust:** not read ({why})" if why
+                           else f"- 🔴 **hook trust:** {', '.join(f'{st.count(x)} {x}' for x in sorted(set(st), key=lambda x: (-st.count(x), x)))}: parsec's hooks do not run in Codex until doctor --update re-trusts them")
+    out += ["", "**Lane CLIs**"]                 # two groups (Brandon, 2026-10-17: "Q1-A Lane CLIs")
     groups = {}                                  # one row per CLI (Brandon, 2026-10-17): its lanes share the command the row runs and the update its amber line points to
     for name, row in rows.items(): groups.setdefault((tuple(row["command"]), tuple(row.get("update") or [name])), []).append(name)
     for names in groups.values():
@@ -1219,13 +1391,25 @@ def doctor(args):
     out += ["", "**Worktrees**", *trees] if trees else []
     print(f"### {'🔴' if any('🔴' in l for l in out) else '🟡' if any('🟡' in l for l in out) else '🟢'} parsec doctor\n\n" + "\n".join(out))   # Markdown, posted as is (Brandon, 2026-09-23)
     if any("🟡" in l for l in out) and not args.update:
-        print("\nnext: run /parsec:doctor update: a CLI above is behind its latest release")
+        print("\nnext: run the doctor's update (`/parsec:doctor update` in Claude Code, `doctor --update` elsewhere): a CLI above is behind its latest release")
     if args.update:
         print("\nwarning: a debate may be open in another chat; its lane's update lands mid-debate\n")
-        code, msg = probe(CLAUDE + ["update"], timeout=600)
+        code, msg = probe(CLAUDE + ["update"], timeout=600, env=child_env())   # part two B19: no stray key reaches an update either
         print(f"- **update Claude Code:** exit {code}, {msg}")
+        for k, cli in (("claude", CLAUDE), ("codex", ccmd), ("agy", acmd)):
+            if k == "claude" and (entry or clone) or k in hosts:   # Astra diff r1 F2: the marketplace the rows compare with is refreshed, the plugin only when installed
+                for tail in [t for t, on in zip(HOST_UPDATES[k], (clone or entry, entry)) if on] if k == "claude" else HOST_UPDATES[k]:
+                    code, msg = probe(cli + tail, timeout=600, env=child_env())
+                    print(f"- **update {HOSTS[k][0]} plugin:** exit {code}, {msg}")
+            if k == "codex" and k in hosts:      # Brandon, Q-T B: an upgrade drops Codex's trust in parsec's hooks (C1)
+                st, why = codex_trust(ccmd, True) if code == 0 else (None, None)
+                print("- **trust Codex hooks:** " + ("skipped, the refresh failed" if code != 0 else f"{len(st)} parsec entries trusted" if st and set(st) == {"trusted"}
+                      else f"failed ({why or ', '.join(st)}): trust parsec's hooks in Codex's hooks screen"))
+                if code == 0 and PLUGIN.resolve().is_relative_to((Path.home() / ".codex" / "plugins").resolve()) and (now_at := host_install("codex")) and now_at[2].resolve() != PLUGIN.resolve():
+                    print("- **Codex session:** this session's parsec folder was replaced: start a new Codex session before the next parsec command")   # K1: behind() prints nothing under Codex
+        lane_env = {k: v for k, v in child_env().items() if k != "MUSE_NO_AUTO_UPDATE"} | {"MUSE_SYNC_UPDATE": "1"}   # 2026-10-12: the update alone gets MUSE_SYNC_UPDATE, never with MUSE_NO_AUTO_UPDATE
         for upd, name in {tuple(r["update"]): ", ".join(m for m, s in rows.items() if s.get("update") == r["update"]) for r in rows.values() if r.get("update")}.items():   # one update per CLI, every lane named (2026-09-22 review, r3)
-            code, msg = probe(list(upd), timeout=600, env=dict(os.environ, AGY_CLI_DISABLE_AUTO_UPDATE="true", MUSE_SYNC_UPDATE="1"))   # 2026-10-12: muse has no update subcommand; its launcher updates in the foreground
+            code, msg = probe(list(upd), timeout=600, env=lane_env)   # 2026-10-12: muse has no update subcommand; its launcher updates in the foreground
             print(f"- **update {name}:** exit {code}, {msg}")
     return 64 if conf.startswith("🔴") else 0
 
@@ -1270,6 +1454,11 @@ def parser():
     q = rnd.add_parser("close", help="remove the feature's review worktrees")
     q.add_argument("--feature", required=True)
     q.add_argument("--kind", choices=("panel",))  # 2026-09-22 r2 (Sol): a free string reached the name pattern; field audit 4: --kind lastlook left the diff tree
+    q = sub.add_parser("author", help="the spec's author on claude -p, outside Claude Code (under Claude Code it is a subagent)")
+    q.add_argument("--feature", required=True)
+    q.add_argument("--prompt", required=True, help="written with a file tool; sent byte for byte")
+    q.add_argument("--fresh", action="store_true", help="a new session")
+    q.add_argument("--driver", choices=tuple(HOSTS), help="the driving host, when its marker cannot be read")
     q = sub.add_parser("verify", help="spec.md against the newest design record or amendment")
     q.add_argument("--feature", required=True)
     q.add_argument("--record-amendment", metavar="REASON", type=reason)
@@ -1303,6 +1492,8 @@ def main(argv=None):
             return close_rounds(args)
         if args.cmd == "verify":
             return verify(args)
+        if args.cmd == "author":
+            return author(args)
         if args.cmd == "remove-worktree":
             remove_worktree(primary_of(args.repo), Path(args.path)); print(f"removed {args.path}")
             return 0

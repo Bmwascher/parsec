@@ -3,7 +3,8 @@
 compact: after a compaction in a session that launched a parsec skill, print the driver rule 3 line, then templates/driver-rules.md and templates/ledger.md (field audit 4, 2026-10-15: the reread held 2 of 31 times).
 agent: deny a parsec: agent dispatch that sets model (Moving Day phase 10 tasks 16, 19 and 23 built on Sonnet).
 stop: send the turn back once while no reply in the transcript holds the newest block the tool printed for posting (2026-10-04 Afterparty phases 2 to 4: 4 of 18 posted),
-or while a round that round prepare named has its reply.md written and is not collected (2026-11-25 vc-arm0: the driver waited 3 h 51 min on a reply already on disk)."""
+or, under Claude Code, while a round that round prepare named has its reply.md written and is not collected (2026-11-25 vc-arm0: the driver waited 3 h 51 min on a reply already on disk).
+Hosts (any-driver part two): Claude Code, Codex (its rollout, C1 to C3) and Antigravity (its transcript, C6, C7, C13), each read in its own shape and answered in its own."""
 import ctypes, itertools, json, os, re, stat, sys   # one line, as in tools/parsec.py (Brandon, 2026-11-25: "Check for a cut first")
 from pathlib import Path
 
@@ -16,11 +17,22 @@ REL = re.compile(r"[\w.-]+\\rounds\\(?:design|prereview|diff|lastlook|panel)-r\d
 LATE = "reply.md is written and the round is not collected (pending.json is present) in "
 RUN = "run round collect{} with --agent-id; --ran-ms is optional (without it the minutes count since prepare), so never wait for the notification."
 GO_ON = 'this outranks the "post the block above in chat now" line each collect prints. If a reviewer is still running, or the next step waits on one, end the turn and wait for its hand-back.'
+TWICE = ("after another block with the same heading line, and the replies hold that line fewer times than such blocks were printed", "in full, as is and outside a code block, with the additions the debate skill names, even if a reply of this turn already holds its heading line")   # Astra design r2 F13: a heading-line reply would count as this block's post
 
 
-def launched(line):                                  # 2026-10-16 design r1, r2 (Sol F1): a Skill block of the message itself, never data inside one
+def host(event):                                     # Antigravity names transcriptPath (C7); each Codex rollout's name starts rollout- (C1), read from the event alone, so a bad first record never hides the host (Sol design r2 F6)
+    return "agy" if "transcriptPath" in event else "codex" if Path(event["transcript_path"]).name.startswith("rollout-") else "claude"
+
+
+def launched(line, where="claude"):                  # 2026-10-16 design r1, r2 (Sol F1): a Skill block of the message itself, never data inside one
     try:
-        blocks, skills = json.loads(line)["message"]["content"], [p.name for p in (PLUGIN / "skills").iterdir()]
+        record, skills = json.loads(line), [p.name for p in (PLUGIN / "skills").iterdir()]
+        if where == "codex":                         # C3: a user message that names parsec:<name>, or an exec call that reads its SKILL.md under the plugin; the developer skill list never counts
+            p, fold = record["payload"] if record["type"] == "response_item" else {}, lambda t: re.sub(r"[\\/]+", "/", t).casefold()   # the input holds a Windows path with \, \\ (a JavaScript escape) or /, in any drive-letter case
+            if p.get("type") == "message" and p["role"] == "user":
+                return any(f"parsec:{s}" in c["text"] for c in p["content"] for s in skills)
+            return p.get("type") == "custom_tool_call" and any(fold(f"{PLUGIN}/skills/{s}/SKILL.md") in fold(p["input"]) for s in skills)
+        blocks = record["message"]["content"]
         if isinstance(blocks, str):                  # 2026-10-16 Fable design r1 F1: a typed launch of a skill in skills/, never /parsec:doctor
             return blocks.startswith("<command-message>") and any(f"<command-name>/parsec:{s}</command-name>" in blocks for s in skills)
         return any(b["type"] == "tool_use" and b["name"] == "Skill" and b["input"]["skill"] in [f"parsec:{s}" for s in skills] for b in blocks)   # 0.1.30 last look F1: nor its Skill call
@@ -29,8 +41,10 @@ def launched(line):                                  # 2026-10-16 design r1, r2 
 
 
 def compact(event):
+    where = host(event)
+    marks = (b"parsec:", b"skill.md") if where == "codex" else (b'"skill":"parsec:', b"<command-name>/parsec:")   # filters: no Codex record holds Claude Code's (Neon design r1 F1); a quoted copy is stored escaped; a typed /parsec:<name> is a user record with string content (evidence/typed-launch-shape.txt)
     with open(event["transcript_path"], "rb") as transcript:   # 2026-10-16 design r1 (Muse F2): one record in memory at a time
-        launch = any((b'"skill":"parsec:' in line or b"<command-name>/parsec:" in line) and launched(line) for line in transcript)   # filters: a quoted copy is stored escaped; a typed /parsec:<name> is a user record with string content (evidence/typed-launch-shape.txt)
+        launch = any(any(m in (line.lower() if where == "codex" else line) for m in marks) and launched(line, where) for line in transcript)
     return b"driver rule 3: reread the skill in use and the feature's ledger and notes now\n\n" + b"\n".join([(PLUGIN / "templates" / name).read_bytes() for name in ("driver-rules.md", "ledger.md")]) if launch else b""   # no launch reads no template; a list: both are read first, so a missing one prints nothing
 
 
@@ -41,9 +55,24 @@ def agent(event):
     return b""
 
 
-def texts(line):                                     # one record's (sources, replies): a task-notification or tool results; an assistant record's text blocks
+def output(text):                                    # C14: a Codex script that printed text(r) left exec_command's result object; only its top-level output string, decoded once (Astra design r2 F12)
+    try:
+        value = json.loads(text)
+        return value["output"] if isinstance(value, dict) and isinstance(value.get("output"), str) else text
+    except BAD:
+        return text
+
+
+def texts(line, where="claude"):                     # one record's (sources, replies): a task-notification or tool results; an assistant record's text blocks
     try:
         record = json.loads(line)
+        if where == "codex":                         # C3: a command's output; an assistant message, whatever its phase
+            p = record["payload"] if record["type"] == "response_item" else {}
+            return ([], ["\n".join(c["text"] for c in p["content"] if c["type"] == "output_text")]) if p.get("type") == "message" and p["role"] == "assistant" else \
+                (["".join(output(c["text"]) for c in p["output"] if c["type"] == "input_text")], []) if p.get("type") == "custom_tool_call_output" else ([], [])
+        if where == "agy":                           # C7, C13: a command's result (ended, or moved to the background), a model reply; never a manage_task copy or another system message
+            kind, content = record["type"], record.get("content") or ""
+            return ([], [content]) if kind == "PLANNER_RESPONSE" else ([content], []) if (kind == "GENERIC" and "exit_code" in record) or (kind == "SYSTEM_MESSAGE" and record["source"] == "SYSTEM" and "finished with result" in content and "Command output:" in content) else ([], [])
         content = record["attachment"]["prompt"] if record["type"] == "attachment" else record["message"]["content"]   # a task-notification that arrives mid-turn is a queued_command attachment with no message (Opus pre-review r1 F1; evidence/queued-command-shape.txt)
         if isinstance(content, str):                 # a task-notification is a source; a typed prompt never is
             return ([content] if content.startswith("<task-notification>") else []), []
@@ -59,13 +88,24 @@ def local(folder):                                   # Sol diff r1 F1: a fixed d
     return ctypes.windll.kernel32.GetDriveTypeW(parts[0]) == 3 and not any(os.path.islink(p) or os.path.isjunction(p) for p in itertools.accumulate(parts[1:], os.path.join, initial=parts[0]))
 
 
+def post(owed, reply):                               # Sol design r1 F7, r2 F5: per heading, as many owed blocks as the lines the heading opens in the reply, oldest first, as blocks are posted in the order printed
+    for head in {key[0] for key in owed}:
+        for key in [k for k in owed if k[0] == head and owed[k]][:sum(row.startswith(head) for row in reply.splitlines())]:
+            owed[key] = False
+
+
 def stop(event):                                     # 2026-10-17: the Sol R1 design block came in a task-notification and went to the author unposted
-    head, owed, rounds = None, {}, set()             # owed: each heading printed for posting, true until a reply holds it (design r1, Sol F3); rounds: each folder a report path row names
-    with open(event["transcript_path"], "rb") as transcript:   # one record in memory at a time
+    where = host(event)
+    if where == "agy" and (event["terminationReason"] != "NO_TOOL_CALL" or event["fullyIdle"] is not True):   # Sol design r1 F8: never a turn Brandon cancelled; C13: a background command still runs at a Stop with fullyIdle false
+        return b""
+    newest, owed, rounds, last = None, {}, set(), None   # owed: each block printed for posting, keyed by its heading and its rows, true until a reply posts it (design r1, Sol F3); rounds: each folder a report path row names
+    with open(event.get("transcriptPath") or event["transcript_path"], "rb") as transcript:   # one record in memory at a time
         for line in transcript:
             if PHRASE.encode() in line or b"### " in line or REPORT.encode() in line:   # filters only, they save parsing: a block holds the phrase, a post holds its heading, a prepare its report path
-                sources, replies = texts(line)
-                owed.update({h: False for h in owed if any(h in reply for reply in replies)})   # a reply that holds a heading posts that block
+                sources, replies = texts(line, where)
+                for reply in replies:
+                    post(owed, reply)
+                    last = reply
                 for text in sources:
                     heading, path = None, None       # each source finds its own heading; a block split across records is missed (R1, Brandon SR-A)
                     for row in text.splitlines():
@@ -75,34 +115,43 @@ def stop(event):                                     # 2026-10-17: the Sol R1 de
                         if path is not None and path.strip().endswith("\\reply.md") and ROUND.fullmatch(folder := os.path.dirname(os.path.normpath(path[len(REPORT):].strip()))) and len(folder) < 260:   # normalised: a <name>\.. pair never reaches the reason; security review of 685a686: any tool result can print such a row, so only this shape is read or quoted; the join goes on, as a folder name can hold reply.md, even under a round-shaped folder (Astra diff r1 F2, r2 F2)
                             rounds.add(folder)
                         if row.startswith(("### 🔴", "### 🟡", "### 🟢", "### ⚪")) and len(row) < 200:   # X-A (Brandon, 2026-10-17; security review of 927de85): only the tool's heading shape, short, is quoted in the reason (tools/parsec.py: MARKERS, the round heading and the pre-flight heading), and beside it only a late round's last three names, in REL's strict set, whose folder holds pending.json and a non-empty reply.md; any other "### " line is no heading
-                            heading = row.rstrip()
-                        elif row.startswith(PHRASE) and heading and heading not in owed:   # every block in order (design r2, Sol F1); a line start, so a read of the tool's source has none
-                            head = heading           # the newest block, the one the end checks; a heading seen before changes nothing
-                            owed[head] = True
+                            heading, body = row.rstrip(), []
+                        elif row.startswith(PHRASE) and heading:   # every block in order (design r2, Sol F1); a line start, so a read of the tool's source has none
+                            if (key := (heading, "\n".join(body))) not in owed:   # a reread of one block in any rendering adds nothing; another block with the same heading is owed too (Sol design r1 F7, Fable design r1 F9)
+                                newest, owed[key] = key, True
+                            heading = None
+                        elif heading:
+                            body.append(row.rstrip())
     late = []                                        # each feature\rounds\round, sorted by full path: two features' design-r1-fable stay apart, and round collect takes the feature; one folder printed in two casings is listed twice (R5, Sol diff r3 F12, F13)
-    for folder in sorted(rounds):
+    for folder in sorted(rounds) if where == "claude" else []:   # Sol design r1 F10: only Claude Code's round prepare names a seat round
         try:
             if REL.fullmatch(name := "\\".join(Path(folder).parts[-3:])) and local(folder) and all(stat.S_ISREG((s := os.lstat(os.path.join(folder, n))).st_mode) for n in ("pending.json", "reply.md")) and s.st_size:   # lstat: a linked file is never followed (security review of 394c155); s is reply.md's
                 late.append(name)
         except OSError:                              # a reply.md not yet written, or a folder another session's prepare renamed: that folder only is not late
             pass
-    if event["stop_hook_active"]:                    # never on any Stop hook's continuation, ours or another plugin's (one shared flag); a missing key fails open
+    if event["continuationActive" if where == "agy" else "stop_hook_active"]:   # never on any Stop hook's continuation, ours or another plugin's (one shared flag); a missing key fails open
         return b""
-    block, where = owed.get(head) and head not in (event.get("last_assistant_message") or ""), ", ".join(late) + " (for a standalone panel's round, round collect takes --feature panels/<name>)"   # the transcript may lag the last reply, a field the CLI marks optional; the warning: a same-named feature's panel round would be collected in its place (Sol diff r3 F1, Brandon Q-S B, R14)
+    if (said := event.get("last_assistant_message")) and said != last:   # the transcript may lag the last reply, a field the CLI marks optional; one post is never counted twice (Astra design r1 F2)
+        post(owed, said)
+    head, twice = (newest or ("",))[0], newest is not None and sum(k[0] == newest[0] for k in owed) > 1
+    block, at = newest is not None and owed[newest], ", ".join(late) + " (for a standalone panel's round, round collect takes --feature panels/<name>)"   # the warning: a same-named feature's panel round would be collected in its place (Sol diff r3 F1, Brandon Q-S B, R14)
     if block and late:                               # every post in one reply after the last collect: a post made before a tool call can be lost (below)
-        reason = f'parsec: the block that starts "{head}" was printed for you to post, and no reply in the transcript holds that line; and {LATE}{where}. First, for each round whose reviewer has handed back, or with no hand-back has sent its task-notification, {RUN.format("")} Then, in one reply after the last collect, post the block that starts "{head}" (as is, outside a code block, with the additions the debate skill names; its heading line alone if a reply of this turn already holds it) and every block the collects printed, then go on with the flow\'s next step; {GO_ON}'
+        reason = f'parsec: the block that starts "{head}" was printed for you to post, {TWICE[0] if twice else "and no reply in the transcript holds that line"}; and {LATE}{at}. First, for each round whose reviewer has handed back, or with no hand-back has sent its task-notification, {RUN.format("")} Then, in one reply after the last collect, post the block that starts "{head}" ({TWICE[1] if twice else "as is, outside a code block, with the additions the debate skill names; its heading line alone if a reply of this turn already holds it"}) and every block the collects printed, then go on with the flow\'s next step; {GO_ON}'
     elif late:                                       # 2026-11-25 vc-arm0: a reason that ended the turn after the collect would leave the session idle one step later
-        reason = f"parsec: {LATE}{where}. For each round whose reviewer has handed back, or with no hand-back has sent its task-notification, {RUN.format(' now')} After the last collect, post every block the collects printed in one reply, then go on with the flow's next step; {GO_ON}"
+        reason = f"parsec: {LATE}{at}. For each round whose reviewer has handed back, or with no hand-back has sent its task-notification, {RUN.format(' now')} After the last collect, post every block the collects printed in one reply, then go on with the flow's next step; {GO_ON}"
+    elif block and twice:
+        reason = f'parsec: the block that starts "{head}" was printed for you to post {TWICE[0]}. Post it now {TWICE[1]}, then end the turn.'
     elif block:
         reason = f'parsec: the block that starts "{head}" was printed for you to post, and no reply in the transcript holds that line. If you posted it in this turn, reply with its heading line only, then end the turn. Otherwise post it now, as is and outside a code block, with the additions the debate skill names, then end the turn.'   # 2026-10-17: 4 of 9 posts made before a tool call were not saved, so the block was posted twice; a reply of its heading line clears it
     else:
         return b""
-    return json.dumps({"decision": "block", "reason": reason}).encode("utf-8")
+    return json.dumps({"decision": "continue" if where == "agy" else "block", "reason": reason}).encode("utf-8")   # C7: Antigravity's Stop answer
 
 
 def main(argv):
     try:
-        sys.stdout.buffer.write({"compact": compact, "agent": agent, "stop": stop}[argv[0]](json.loads(sys.stdin.buffer.read())))
+        if not os.environ.get("PARSEC_LANE"):        # Q-N A: nothing in a lane's or a seat's run, which the tool marks (an agy hook inherits it, C6)
+            sys.stdout.buffer.write({"compact": compact, "agent": agent, "stop": stop}[argv[0].removesuffix(";")](json.loads(sys.stdin.buffer.read())))   # C6: Antigravity's cmd /c passes stop;, exit, 0
     except Exception:                                # D4: fail open; nothing on stdout or stderr, and the script ends, exit 0
         pass
 

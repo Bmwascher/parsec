@@ -26,26 +26,26 @@ def words(path):
     return len(path.read_text(encoding="utf-8").split())
 
 
-def test_tool_within_1331_lines():
-    assert lines(REPO / "tools" / "parsec.py") <= 1331   # Brandon, 2026-11-22: "A Raise to built count (Recommended)", the Trigger regrade (was 1,309)
+def test_tool_within_1510_lines():
+    assert lines(REPO / "tools" / "parsec.py") <= 1510   # any-driver part two, 2026-12-16: Brandon, "A Cut, then raise (Recommended)" (Q-L1), the author command and the doctor on every host, the count left after the cutting pass (was 1,331); Brandon, 2026-11-22: "A Raise to built count (Recommended)", the Trigger regrade (was 1,309)
 
 
-def test_hooks_within_116_lines():
-    assert lines(REPO / "tools" / "hooks.py") <= 116   # Brandon, 2026-11-25: "Not too worried about the budgets"; the built count of the late-round check, its round-shape guard and its local-drive check (direct-build B12; was 80)
+def test_hooks_within_160_lines():
+    assert lines(REPO / "tools" / "hooks.py") <= 160   # any-driver part two, 2026-12-16: Brandon, "A Cut, then raise (Recommended)" (Q-L2), the Codex and Antigravity readers, no fair cut found, the count left after the cutting pass (was 116); Brandon, 2026-11-25: "Not too worried about the budgets"; the built count of the late-round check, its round-shape guard and its local-drive check (direct-build B12; was 80)
 
 
-def test_tests_within_1794_lines():
+def test_tests_within_2019_lines():
     tests = sorted((REPO / "evals" / "tests").glob("*.py"))
     assert tests, "missing input: the test folder"
-    assert sum(lines(p) for p in tests) <= 1794   # Brandon, 2026-12-15: "A Cut, then raise" (Q-B), the any-driver tests, no cut found (was 1,697); 2026-12-02: "A Raise to 1,697", the Neon quota read's fake answer and cases, no cut found (was 1,693); 2026-11-25: "Check for a cut first (redundant/out of date info) and then raise if needed"; no redundant test found; the hook's names-only cases and the report path, R6, R7 and R11 tests, and the Sol diff r1 F2 and r2 F3 cases (was 1,648)
+    assert sum(lines(p) for p in tests) <= 2019   # any-driver part two, 2026-12-16: Brandon, Q-G1 "A Raise to 2,019 (Recommended)", the Sol diff r1 F1, F3 and F4 cases (was 2,015); Brandon, "A Cut, then raise (Recommended)" (Q-L3), the hook, author and doctor cases, the count left after the cutting pass (was 1,794); Brandon, 2026-12-15: "A Cut, then raise" (Q-B), the any-driver tests, no cut found (was 1,697); 2026-12-02: "A Raise to 1,697", the Neon quota read's fake answer and cases, no cut found (was 1,693); 2026-11-25: "Check for a cut first (redundant/out of date info) and then raise if needed"; no redundant test found; the hook's names-only cases and the report path, R6, R7 and R11 tests, and the Sol diff r1 F2 and r2 F3 cases (was 1,648)
 
 
 def test_frozen_checkers_do_not_grow():
     assert sum(lines(REPO / c) for c in CHECKERS) <= 522
 
 
-def test_prose_within_15973_words_and_each_skill_within_2552():
+def test_prose_within_16885_words_and_each_skill_within_2552():
     counts = {p: words(REPO / p) for p in PROSE}
     for s in SKILLS:
         assert counts[f"skills/{s}/SKILL.md"] <= 2552, (s, counts[f"skills/{s}/SKILL.md"])   # any-driver, 2026-12-15: the debate skill's rules for a Codex or Antigravity driver, no cut found, on Brandon's standing word below (was 1,850); chain-minors, 2026-12-03: the ending for an ESCALATE with no blocking finding, after one cut (was 1,846); review-chain, 2026-12-03: the chain rules, after two cuts (was 1,600); Brandon, 2026-11-20: "We can increase any word limits if needed and worth"
-    assert sum(counts.values()) <= 15973, sum(counts.values())   # any-driver, 2026-12-15: the debate skill's driver rules and models/carbon.md, on Brandon's standing word for word limits (was 15,000); Brandon, 2026-11-20: "B, raise to 15,000" (was 12,000)
+    assert sum(counts.values()) <= 16885, sum(counts.values())   # any-driver part two, 2026-12-16: Sol diff r1 F9, the full tool command in the new skill sections, on Brandon's standing word (was 16,875); the five skills' sections for a Codex or Antigravity driver and driver rule 8, on Brandon's standing word for word limits, the count left after the cutting pass (was 15,973); any-driver, 2026-12-15: the debate skill's driver rules and models/carbon.md, on Brandon's standing word for word limits (was 15,000); Brandon, 2026-11-20: "B, raise to 15,000" (was 12,000)
