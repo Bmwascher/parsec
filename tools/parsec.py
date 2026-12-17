@@ -873,7 +873,7 @@ def author(args):
         hold = open(lock, "xb")                  # held until the record is written
     except (PermissionError, FileExistsError) as e:
         raise Exit(64, f"author r{n} is still running in {folder} (another author command of this feature): wait for it to end") from e
-    if (folder / "record.json").exists(): hold.close(); raise Exit(64, f"author r{n} ended while this run read the records: run it again")   # Astra diff r2 F10: a round chosen before the lock
+    if (folder / "record.json").exists(): hold.close(); lock.unlink(); raise Exit(64, f"author r{n} ended while this run read the records: run it again")   # Astra diff r2 F10: a round chosen before the lock
     if folder.exists(): dead_rename(folder)      # B9: a run the host or Brandon ended left no record.json
     folder.mkdir(parents=True)
     sent = Path(args.prompt).read_bytes()

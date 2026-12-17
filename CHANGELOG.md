@@ -2,6 +2,10 @@
 
 Newest first. Each section opens with plain words for the user; the detail follows.
 
+## v0.1.68 (2026-12-16)
+
+An author run removes its temp lock before it returns the current refusal for a round that already has a record.
+
 ## v0.1.67 (2026-12-16)
 
 You can now run the whole parsec flow from a Codex or an Antigravity session. This includes brainstorm, the design debate, build, the diff gate, panels and setup. This is part two of two. Outside Claude Code, the tool runs the spec's author itself. The guard that sends a turn back for an unposted block now runs in Codex and Antigravity too. The doctor shows each host that has parsec.
