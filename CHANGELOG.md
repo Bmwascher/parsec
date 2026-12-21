@@ -2,6 +2,18 @@
 
 Newest first. Each section opens with plain words for the user; the detail follows.
 
+## v0.1.69 (2026-12-21)
+
+The two Opus seats now run Claude Opus 5.6. Before, they ran Claude Opus 5.5. One seat is the author, which writes the spec. The other seat is the reviewer that opens the diff gate.
+
+- `agents/author.md` and `agents/reviewer-opus.md` name the model `claude-opus-5-6`. The effort stays `high`.
+- The guide for Opus 5.6 tells you to start at `medium` and to test. The effort levels are not the same as on Opus 5.5. We kept `high` because we have no measurement on Opus 5.6.
+- Claude Code 2.1.351 sent one test prompt to `claude-opus-5-6` through `claude -p`, and one through an inline subagent. Each got an answer. Claude Code can give the warning `unrecognized_model`, but it sends the request.
+- No spec and no review ran on Opus 5.6 before this release. The pre-review of this release ran on the installed agent of 0.1.68, which used Opus 5.5.
+- `models/opus.md` names the new model and the guide for Opus 5.6. Its measurements were on Opus 5.5, and the title of that section now says so.
+- Sonnet 5.6 changes nothing in parsec, because no seat runs Sonnet.
+- The two README badges name Opus 5.6, and one test expects the new id. The tool and the hooks did not change.
+
 ## v0.1.68 (2026-12-16)
 
 An author run removes its temp lock before it returns the current refusal for a round that already has a record.
