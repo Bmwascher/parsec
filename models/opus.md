@@ -4,9 +4,9 @@ The `author` seat (from 2026-09-22) and the `reviewer-opus` seat (the pre-review
 
 ## The guide says, so the plugin does
 
-Opus 5.6 guide (platform.claude.com `/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5-6`, fetched 2026-12-21): keep the 5.5 prompts; start at effort `medium`, the default, and test, as levels differ from 5.5. The seats stay at `high` until measured. Thinking is always on (`/docs/en/models/opus-5-6/overview`), so effort is the only depth control. The Opus 5 guide (2026-09-21): Opus obeys "report only what matters" literally and under-reports, so every brief says "report everything found, graded" (`templates/brief.md`); UNMEASURED on 5.6.
+Opus 5.6 guide (platform.claude.com `/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5-6`, fetched 2026-12-21): keep the 5.5 prompts; start at effort `medium`, the default, and test, as levels differ from 5.5. The seats stay at `high` until measured. Thinking is always on, and effort controls its depth (`/docs/en/models/opus-5-6/overview`). The Opus 5 guide (2026-09-21): Opus obeys "report only what matters" literally and under-reports, so every brief says "report everything found, graded" (`templates/brief.md`); UNMEASURED on 5.6.
 
-Claude Code 2.1.351 can warn `unrecognized_model` on the id but serves it, to `claude -p` and a subagent (2026-12-21).
+Claude Code 2.1.351 can warn `unrecognized_model` on the id but serves it, to `claude -p` and inline subagents (2026-12-21).
 
 ## Measured here, on Opus 5.5 (not on 5.6)
 
