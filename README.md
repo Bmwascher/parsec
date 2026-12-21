@@ -117,7 +117,7 @@ The driver is your session itself, so every flow starts here. It sorts the reque
 ### Author
 
 ![Seat](https://img.shields.io/badge/seat-author-4c6ef5?style=flat-square)
-![Model](https://img.shields.io/badge/Claude_Opus_5.5-high_effort-d97757?style=flat-square)
+![Model](https://img.shields.io/badge/Claude_Opus_5.6-high_effort-d97757?style=flat-square)
 
 Writes the spec. In the design debate it answers each finding with an edit or a refutation backed by evidence. When Codex or Antigravity drives, the tool's `author` command runs it on `claude -p` with the same model and effort; it may write only the feature folder's `spec.md`, and the tool reports any other change and reverts nothing.
 
@@ -128,7 +128,7 @@ Reviewers never touch the code. Each one reads a package, reports findings grade
 #### Pre-review
 
 ![Seat](https://img.shields.io/badge/seat-reviewer--opus-7048e8?style=flat-square)
-![Model](https://img.shields.io/badge/Claude_Opus_5.5-high_effort-d97757?style=flat-square)
+![Model](https://img.shields.io/badge/Claude_Opus_5.6-high_effort-d97757?style=flat-square)
 
 Opens the diff gate after the build. It catches the obvious before any cross-vendor quota is spent.
 

@@ -1,7 +1,7 @@
 ---
 name: author
 description: Writes the spec. Resumed in a design debate it answers each finding with an edit or a refutation with evidence.
-model: claude-opus-5-5
+model: claude-opus-5-6
 effort: high
 background: true
 tools: Read, Grep, Glob, Write, Edit
