@@ -56,8 +56,8 @@ Under Codex or Antigravity, driver rule 8 first. The author is the tool's `autho
 - Write the author's prompt (what the Claude Code dispatch would say) with a file tool in `briefs\author-r<n>.md`, then run `python "${CLAUDE_PLUGIN_ROOT}/tools/parsec.py" author --feature <folder> --prompt <file>` in place of the dispatch. Read its printed reply as a subagent's.
 - Each design round's answer is the next `author` run, which resumes the session.
 - On exit 66, stop and ask Brandon, naming the files the tool printed. The `note:` line (changes that no call of the author made) stops nothing.
-- After exit 67 (the cap), the next `author` run resumes the session with a prompt that asks it to finish the spec from where it stopped, as the debate skill reruns a killed round on its session; a second cap in a row stops and asks Brandon.
-- A run that ended with claude's error that the session does not exist reruns with `--fresh`, the earlier prompts passed in the new prompt.
+- After exit 67 (the cap), the next `author` run resumes the session with a prompt that asks it to finish the spec from where it stopped; a second cap in a row stops and asks Brandon.
+- A run that ended with claude's error that the session does not exist, or in a content refusal, reruns with `--fresh`, the earlier prompts (reworded after a refusal) in the new one.
 
 ## Ledger lines this skill writes
 

@@ -523,7 +523,7 @@ CI runs both checks on every push, on Windows, because the tool's junction, proc
 
 ### Budgets are tests
 
-The plugin stays lean because its size limits fail the build. An addition that would pass a budget deletes something first.
+The plugin stays lean because its size limits fail the build. An addition that would pass a budget gets a cutting pass first. If no fair cut is found, a word limit may rise when it is worth it, and a line budget rises only on Brandon's word.
 
 | What | Limit |
 |---|---|

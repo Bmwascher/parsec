@@ -14,7 +14,7 @@ Claude Code 2.1.351 can warn `unrecognized_model` on the id but serves it (2026-
 
 ## Measured here, on Opus 5.5 (not on 5.6)
 
-- **Author, 2026-09-22, effort `high`, headless**: spec 402 s (about $3.0 list). A blind Astra plus Sol 6 panel ranked the pair first on four axes of five.
+- **Author, 2026-09-22, effort `high`, headless**: spec 402 s (about $3.0 list). A blind Astra plus Sol 6 panel ranked its spec and task list first on four axes of five.
 - **Driver** (2026-09-27): typed fake `<task-notification>` blocks, one a FIX that never ran; trust `record.json`.
 
 ## Unmeasured
