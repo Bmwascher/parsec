@@ -101,7 +101,7 @@ def full(body, rows):                                # the counts line and as ma
 def post(owed, reply):                               # Sol design r1 F7, r2 F5: each heading line in the reply, with the rows under it, posts one owed block it holds in full: the one with the most rows in the reply as printed, or the oldest (Opus pre-review F2)
     parts = []
     for row in reply.splitlines():
-        if row.startswith(MARKED):
+        if row.startswith(("#", "---")):             # any heading or rule ends a block's rows, as the tool prints none inside one, so a later section's bullets never count (Neon diff r1 F1)
             parts.append((row, []))
         elif parts and row.strip():
             parts[-1][1].append(row)
