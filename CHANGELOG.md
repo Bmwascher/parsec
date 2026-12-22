@@ -2,6 +2,20 @@
 
 Newest first. Each section opens with plain words for the user; the detail follows.
 
+## v0.1.70 (2026-12-21)
+
+You now see each review summary in full. Before, a summary that Claude wrote before a tool call could reach you as one short sentence. The hook at the end of the turn then accepted the title line alone, so you did not see the findings.
+
+- Claude now posts each summary in the last reply of the turn, after all tool calls. The tool, the debate skill and the hook all say this.
+- The hook accepts a post only when each printed row is there. Claude can change the titles of the findings and the answers. The findings keep their IDs and grades, and each other row stays word for word.
+- For findings that the tool printed with `?` as the ID, the hook counts the grades.
+- The hook asks for each block that Claude missed in the turn, not only for the newest one. It names at most 8 blocks and gives the number of older ones.
+- In Codex and Antigravity, the hook asks for the newest block only, as before.
+- A new title line or a horizontal line ends a block. So findings in a later part of the reply do not count for the summary.
+- We read the cause in the vendor's page on progress updates and in saved chats. We did not cause the fault in a live test.
+- Known limit: when you open an old chat again, the hook can ask Claude one time to post an old block again.
+- `tools/hooks.py` can now have 200 lines. Before, the limit was 160.
+
 ## v0.1.69 (2026-12-21)
 
 The two Opus seats now run Claude Opus 5.6. Before, they ran Claude Opus 5.5. One seat is the author, which writes the spec. The other seat is the reviewer that opens the diff gate.

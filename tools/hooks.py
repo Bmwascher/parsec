@@ -2,10 +2,12 @@
 """parsec's three hooks, named by hooks/hooks.json as ${CLAUDE_PLUGIN_ROOT}/tools/hooks.py <compact|agent|stop>. Fail open (D4): any error prints nothing and exits 0. Bytes in and out: a Windows text pipe re-encodes ledger.md.
 compact: after a compaction in a session that launched a parsec skill, print the driver rule 3 line, then templates/driver-rules.md and templates/ledger.md (field audit 4, 2026-10-15: the reread held 2 of 31 times).
 agent: deny a parsec: agent dispatch that sets model (Moving Day phase 10 tasks 16, 19 and 23 built on Sonnet).
-stop: send the turn back once while no reply in the transcript holds the newest block the tool printed for posting (2026-10-04 Afterparty phases 2 to 4: 4 of 18 posted),
+stop: send the turn back once while no reply in the transcript holds in full the newest block the tool printed for posting, or another its turn printed (2026-10-04 Afterparty phases 2 to 4: 4 of 18 posted;
+2026-12-21: a post written before a tool call can come back as a progress update, a summary; inferred, as 2,728 of 2,819 send-backs got a reply of one line or less),
 or, under Claude Code, while a round that round prepare named has its reply.md written and is not collected (2026-11-25 vc-arm0: the driver waited 3 h 51 min on a reply already on disk).
 Hosts (any-driver part two): Claude Code, Codex (its rollout, C1 to C3) and Antigravity (its transcript, C6, C7, C13), each read in its own shape and answered in its own."""
 import ctypes, itertools, json, os, re, stat, sys   # one line, as in tools/parsec.py (Brandon, 2026-11-25: "Check for a cut first")
+from collections import Counter
 from pathlib import Path
 
 PLUGIN = Path(__file__).resolve().parent.parent      # never the working directory
@@ -15,9 +17,14 @@ REPORT = "report path:"                              # round prepare prints it b
 ROUND = re.compile(r"[A-Za-z]:(?:\\[^\\/:*?\"<>|\x00-\x1f]+)*\\rounds\\(?:design|prereview|diff|lastlook|panel)-r\d+-(?:opus|fable)")   # an agent round folder on a local drive, the shape of every field row (probe C6); never a UNC path, which Windows would open over the network
 REL = re.compile(r"[\w.-]+\\rounds\\(?:design|prereview|diff|lastlook|panel)-r\d+-(?:opus|fable)", re.ASCII)   # all the reason quotes of a late round: its last three names, a standalone panel's too, which round collect takes with panels/ before it (Brandon, Q-N A: Opus pre-review F2, Sol diff r1 F1, r2 F1, F2), each in a strict set, so a cloned repository's folder name with spaces or other marks is never quoted, though words joined by -, _ or . still are (security review of v0.1.55, Brandon Q-H B; corrected 2026-11-26, Fable last look F1); the hook runs no program and reads no project config
 LATE = "reply.md is written and the round is not collected (pending.json is present) in "
-RUN = "run round collect{} with --agent-id; --ran-ms is optional (without it the minutes count since prepare), so never wait for the notification."
-GO_ON = 'this outranks the "post the block above in chat now" line each collect prints. If a reviewer is still running, or the next step waits on one, end the turn and wait for its hand-back.'
-TWICE = ("after another block with the same heading line, and the replies hold that line fewer times than such blocks were printed", "in full, as is and outside a code block, with the additions the debate skill names, even if a reply of this turn already holds its heading line")   # Astra design r2 F13: a heading-line reply would count as this block's post
+RUN = "First, for each round whose reviewer has handed back, or with no hand-back has sent its task-notification, run round collect with --agent-id; --ran-ms is optional (without it the minutes count since prepare), so never wait for the notification."
+GO_ON = "If a reviewer is still running, or the next step waits on one, end the turn with that reply and wait for its hand-back."
+WHY = "Text written before a tool call can reach the chat only as a summary, and a heading line alone does not count when rows were printed under it."   # platform.claude.com, Progress updates, read 2026-12-21
+HOW = "in full, oldest first, as is and outside a code block, with the additions the debate skill names, with no tool call after it (a round block no longer in your context is in the feature's summaries.md)"
+MARKED = ("### 🔴", "### 🟡", "### 🟢", "### ⚪")       # tools/parsec.py: MARKERS, the round heading and the pre-flight heading
+FOUND = re.compile(r"- (?:\*\*)?(?!Round )([^:·]+?) · (Critical|Important|Minor)(?! \d)[^:]*:")   # a finding's bullet: its ID and its grade, with any note ("still open") up to its colon (tools/parsec.py, summary_bullets); a recap row such as "- Round 1 · Important: 0" is none (Astra diff r1 F1, r2 F1)
+BREAK = re.compile(r" {0,3}(?:#{1,6}\s|([-*_])(?:[ \t]*\1){2,}[ \t]*$)")   # a Markdown heading or any of its three rules, indented as Markdown allows (Astra diff r1 F2, r2 F2)
+PROMPT = re.compile(rb'"promptId":"([\w-]+)"')         # Claude Code's id of the turn, on each prompt, notification and tool result, never on a queued one; a quoted copy is stored escaped
 
 
 def host(event):                                     # Antigravity names transcriptPath (C7); each Codex rollout's name starts rollout- (C1), read from the event alone, so a bad first record never hides the host (Sol design r2 F6)
@@ -88,19 +95,33 @@ def local(folder):                                   # Sol diff r1 F1: a fixed d
     return ctypes.windll.kernel32.GetDriveTypeW(parts[0]) == 3 and not any(os.path.islink(p) or os.path.isjunction(p) for p in itertools.accumulate(parts[1:], os.path.join, initial=parts[0]))
 
 
-def post(owed, reply):                               # Sol design r1 F7, r2 F5: per heading, as many owed blocks as the lines the heading opens in the reply, oldest first, as blocks are posted in the order printed
-    for head in {key[0] for key in owed}:
-        for key in [k for k in owed if k[0] == head and owed[k]][:sum(row.startswith(head) for row in reply.splitlines())]:
-            owed[key] = False
+def full(body, rows):                                # every printed row but the answers is there, as often as printed: a finding under its own ID and grade, as its title can be reworded (Brandon, 2026-12-21, Q-S3 "Id"), one printed with "?" by its grade, as a driver fills in its ID, and each other row word for word (Q-S1 "S1")
+    split = lambda lines: (Counter(m.groups() for r in lines if (m := FOUND.match(r))), Counter(r.strip() for r in lines if not FOUND.match(r)))
+    (need, text), (have, said) = split([r for r in body if r.strip() and not r.lstrip().startswith("→")]), split(rows)
+    named, grades = Counter({k: n for k, n in need.items() if k[0] != "?"}), lambda found: Counter(grade for _, grade in found.elements())
+    return text <= said and named <= have and grades(need - named) <= grades(have - named)
+
+
+def post(owed, reply):                               # Sol design r1 F7, r2 F5: each heading line in the reply, with the rows under it, posts one owed block it holds in full: the one with the most rows in the reply as printed, or the oldest (Opus pre-review F2)
+    parts = []
+    for row in reply.splitlines():
+        if BREAK.match(row):             # any heading or rule ends a block's rows, as the tool prints none inside one, so a later section's bullets never count (Neon diff r1 F1)
+            parts.append((row.strip(), []))
+        elif parts and row.strip():
+            parts[-1][1].append(row)
+    for head, rows in parts:
+        if fits := [k for k in owed if owed[k] and head.startswith(k[0]) and full(k[1].splitlines(), rows)]:
+            owed[max(fits, key=lambda k: len({*k[1].splitlines()} & {*rows}))] = False
 
 
 def stop(event):                                     # 2026-10-17: the Sol R1 design block came in a task-notification and went to the author unposted
     where = host(event)
     if where == "agy" and (event["terminationReason"] != "NO_TOOL_CALL" or event["fullyIdle"] is not True):   # Sol design r1 F8: never a turn Brandon cancelled; C13: a background command still runs at a Stop with fullyIdle false
         return b""
-    newest, owed, rounds, last = None, {}, set(), None   # owed: each block printed for posting, keyed by its heading and its rows, true until a reply posts it (design r1, Sol F3); rounds: each folder a report path row names
+    newest, owed, rounds, last, turn, turns = None, {}, set(), None, None, {}   # owed: each block printed for posting, keyed by its heading and its rows, true until a reply posts it (design r1, Sol F3); turns: the turn that printed each; rounds: each folder a report path row names
     with open(event.get("transcriptPath") or event["transcript_path"], "rb") as transcript:   # one record in memory at a time
         for line in transcript:
+            turn = m[1] if (m := PROMPT.search(line)) else turn
             if PHRASE.encode() in line or b"### " in line or REPORT.encode() in line:   # filters only, they save parsing: a block holds the phrase, a post holds its heading, a prepare its report path
                 sources, replies = texts(line, where)
                 for reply in replies:
@@ -114,11 +135,11 @@ def stop(event):                                     # 2026-10-17: the Sol R1 de
                         path = row if not numbered and row.startswith(REPORT) else None if path is None else path + row   # a PowerShell wrap only inserts line breaks (probe C6); a new row drops an unclosed one; a Read copy begins none
                         if path is not None and path.strip().endswith("\\reply.md") and ROUND.fullmatch(folder := os.path.dirname(os.path.normpath(path[len(REPORT):].strip()))) and len(folder) < 260:   # normalised: a <name>\.. pair never reaches the reason; security review of 685a686: any tool result can print such a row, so only this shape is read or quoted; the join goes on, as a folder name can hold reply.md, even under a round-shaped folder (Astra diff r1 F2, r2 F2)
                             rounds.add(folder)
-                        if row.startswith(("### 🔴", "### 🟡", "### 🟢", "### ⚪")) and len(row) < 200:   # X-A (Brandon, 2026-10-17; security review of 927de85): only the tool's heading shape, short, is quoted in the reason (tools/parsec.py: MARKERS, the round heading and the pre-flight heading), and beside it only a late round's last three names, in REL's strict set, whose folder holds pending.json and a non-empty reply.md; any other "### " line is no heading
+                        if row.startswith(MARKED) and len(row) < 200:   # X-A (Brandon, 2026-10-17; security review of 927de85): only the tool's heading shape, short, is quoted in the reason, and beside it only a late round's last three names, in REL's strict set, whose folder holds pending.json and a non-empty reply.md; any other "### " line is no heading
                             heading, body = row.rstrip(), []
                         elif row.startswith(PHRASE) and heading:   # every block in order (design r2, Sol F1); a line start, so a read of the tool's source has none
                             if (key := (heading, "\n".join(body))) not in owed:   # a reread of one block in any rendering adds nothing; another block with the same heading is owed too (Sol design r1 F7, Fable design r1 F9)
-                                newest, owed[key] = key, True
+                                newest, owed[key], turns[key] = key, True, turn
                             heading = None
                         elif heading:
                             body.append(row.rstrip())
@@ -133,16 +154,14 @@ def stop(event):                                     # 2026-10-17: the Sol R1 de
         return b""
     if (said := event.get("last_assistant_message")) and said != last:   # the transcript may lag the last reply, a field the CLI marks optional; one post is never counted twice (Astra design r1 F2)
         post(owed, said)
-    head, twice = (newest or ("",))[0], newest is not None and sum(k[0] == newest[0] for k in owed) > 1
-    block, at = newest is not None and owed[newest], ", ".join(late) + " (for a standalone panel's round, round collect takes --feature panels/<name>)"   # the warning: a same-named feature's panel round would be collected in its place (Sol diff r3 F1, Brandon Q-S B, R14)
-    if block and late:                               # every post in one reply after the last collect: a post made before a tool call can be lost (below)
-        reason = f'parsec: the block that starts "{head}" was printed for you to post, {TWICE[0] if twice else "and no reply in the transcript holds that line"}; and {LATE}{at}. First, for each round whose reviewer has handed back, or with no hand-back has sent its task-notification, {RUN.format("")} Then, in one reply after the last collect, post the block that starts "{head}" ({TWICE[1] if twice else "as is, outside a code block, with the additions the debate skill names; its heading line alone if a reply of this turn already holds it"}) and every block the collects printed, then go on with the flow\'s next step; {GO_ON}'
-    elif late:                                       # 2026-11-25 vc-arm0: a reason that ended the turn after the collect would leave the session idle one step later
-        reason = f"parsec: {LATE}{at}. For each round whose reviewer has handed back, or with no hand-back has sent its task-notification, {RUN.format(' now')} After the last collect, post every block the collects printed in one reply, then go on with the flow's next step; {GO_ON}"
-    elif block and twice:
-        reason = f'parsec: the block that starts "{head}" was printed for you to post {TWICE[0]}. Post it now {TWICE[1]}, then end the turn.'
-    elif block:
-        reason = f'parsec: the block that starts "{head}" was printed for you to post, and no reply in the transcript holds that line. If you posted it in this turn, reply with its heading line only, then end the turn. Otherwise post it now, as is and outside a code block, with the additions the debate skill names, then end the turn.'   # 2026-10-17: 4 of 9 posts made before a tool call were not saved, so the block was posted twice; a reply of its heading line clears it
+    heads = [k[0] for k in owed if owed[k] and (k == newest or turns[k] and turns[k] == turns[newest])]   # an older turn's block is let go, so a long chat is never asked for its whole history; a host with no turn id owes the newest alone
+    names = f"{len(heads) - 8} older block(s), " * (len(heads) > 8) + " and ".join(f'the block that starts "{h}"' for h in heads[-8:])   # at most 8 quoted, the most one turn printed in the field: any tool result can print the heading's shape, so its text never fills the reason (security review of 0387363)
+    missing = f"no reply in the transcript holds in full {names}, printed for you to post"
+    at = ", ".join(late) + " (for a standalone panel's round, round collect takes --feature panels/<name>)"   # the warning: a same-named feature's panel round would be collected in its place (Sol diff r3 F1, Brandon Q-S B, R14)
+    if late:                                         # every post in the turn's last reply; 2026-11-25 vc-arm0: a reason that ended the turn after the collect would leave the session idle one step later
+        reason = f"parsec: {missing + '; and ' if heads else ''}{LATE}{at}. {WHY} {RUN} Then go on with the flow's next step, and in the turn's last reply post {'those blocks and ' if heads else ''}every block the collects printed, {HOW}. {GO_ON}"
+    elif heads:
+        reason = f"parsec: {missing}. {WHY} Post now, {HOW}, then end the turn."
     else:
         return b""
     return json.dumps({"decision": "continue" if where == "agy" else "block", "reason": reason}).encode("utf-8")   # C7: Antigravity's Stop answer

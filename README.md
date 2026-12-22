@@ -315,7 +315,8 @@ Every long step runs **in the background with a readable name**, so you can see 
 > ### 🔴 Sol R2 Design Round: FIX (7 min, resumed)
 > **Needs you:** F4, contested twice. I recommend option a.
 >
-> Critical 0 · Important 2 · Minor 1<br>
+> Critical 0 · Important 2 · Minor 1
+>
 > Round 1: F1 closed · F2 reopened narrower · F4 still open
 >
 > - **F2 · Important (reopened):** the claim says one refresh; the gap is 1.5 s.<br>→ **Fix:** the claim becomes "at most 1.5 s late".
@@ -482,10 +483,10 @@ Each rail exists because its failure happened at least once. The dates live in t
 | The rail | The failure it prevents |
 |---|---|
 | The pre-flight checks the lane is installed, logged in and has quota, and that every rubric file and section exists | A round spent on a setup that could never answer |
-| The pre-flight turns 🟡 below 20% quota left and 🔴 below 10%, is posted at once, and never stops the round | A green pre-flight at "week 4% left", then a Sol round that died after 575 s |
+| The pre-flight turns 🟡 below 20% quota left and 🔴 below 10%, is posted in that turn, and never stops the round | A green pre-flight at "week 4% left", then a Sol round that died after 575 s |
 | `round prepare` and `round run` refuse a brief that has a part 3 but no `## <n>. Final check` part | Four design briefs ended at part 6, and three of those rounds came back with no verdict |
 | `round prepare` and `round run` refuse a round whose spec has a decision summary over 150 words, or a `##` heading that starts an appended change log (Amendment, Change log, Change record, Questions from) | Summaries of 545 to 636 words were posted for approval, and appended logs of about 2,290 lines rode in every round's package |
-| The tool prints the "post now" line after the summary block and the stale-version notice as its last line | A driver filter (`sed -n '/^###/,$p'`, `tail`, `grep -v "^warning"`) dropped both |
+| The tool prints the "next: post the block above" line after the summary block and the stale-version notice as its last line | A driver filter (`sed -n '/^###/,$p'`, `tail`, `grep -v "^warning"`) dropped both |
 | A brief is written with a file tool, never through a shell, and copied into the package byte for byte | A shell heredoc once stripped every apostrophe and backtick while every check still passed |
 
 ![Worktrees](https://img.shields.io/badge/worktrees-f08c00?style=for-the-badge)
@@ -501,8 +502,8 @@ Each rail exists because its failure happened at least once. The dates live in t
 |---|---|
 | After a compaction in a session that launched a parsec skill, a hook puts the driver rules and the ledger template back in Claude's context, under a line that says to reread the skill, the ledger and the notes | The reread after a compaction held in 2 of 31 phase chats; the misses cost a fresh author, a dropped diff round and about 45 ledger lines with wrong times |
 | A hook denies a `parsec:` agent dispatch that sets `model`, and tells Claude to dispatch again without it | Three builds ran on Sonnet because the dispatch named a model |
-| At the end of a turn, a hook checks that a reply in the transcript holds the newest block the tool printed for posting, a round summary or a pre-flight, and sends Claude back once to post it. A send-back for a block posted in that turn is answered with the block's heading line only, except when another block with the same heading came first: then the block is posted again in full | Sessions skipped the summary: 4 of 18 posted in Afterparty phases 2 to 4; on 2026-10-17 the Sol round 1 block went to the author unposted. Claude Code did not save 4 of 9 posts made before a tool call, so the hook sent those turns back and the block was posted twice |
-| At the end of a turn, a hook checks each Opus or Fable round this session prepared: if its `reply.md` is written and the round is not collected, it sends Claude back once to collect each round whose reviewer has handed back, post the blocks in one reply and go on, or else to wait for the reviewer. It reads only a round folder on a fixed local drive, reached through no link or junction, and follows no linked file, never a network path; it names a round by its feature folder, `rounds` and its own name (a standalone panel's without `panels`, which the reason says to add for `round collect`), and counts it only when each of those names uses ASCII letters, digits, `_`, `.` and `-` | On 2026-11-25 a session saw Fable's reply, ended its turn to wait for the run time, and sat idle for 3 hours 51 minutes |
+| At the end of a turn, a hook checks that a reply in the transcript holds in full the newest block the tool printed for posting, a round summary or a pre-flight, and every other block printed in the same turn, and sends Claude back once to post what is missing. The heading line alone does not count when the tool printed rows under it: each row must be there word for word, except the answers and the findings' titles; a finding keeps its ID and grade | Sessions skipped the summary: 4 of 18 posted in Afterparty phases 2 to 4; on 2026-10-17 the Sol round 1 block went to the author unposted. On newer Claude models, text written before a tool call can reach the chat only as a one-sentence summary; the hook used to accept a heading line after it, so the findings were never shown |
+| At the end of a turn, a hook checks each Opus or Fable round this session prepared: if its `reply.md` is written and the round is not collected, it sends Claude back once to collect each round whose reviewer has handed back, go on, and post the blocks in the turn's last reply, or else to wait for the reviewer. It reads only a round folder on a fixed local drive, reached through no link or junction, and follows no linked file, never a network path; it names a round by its feature folder, `rounds` and its own name (a standalone panel's without `panels`, which the reason says to add for `round collect`), and counts it only when each of those names uses ASCII letters, digits, `_`, `.` and `-` | On 2026-11-25 a session saw Fable's reply, ended its turn to wait for the run time, and sat idle for 3 hours 51 minutes |
 
 The three hooks are in `hooks/hooks.json` and run `tools/hooks.py`. If a hook hits any error, it prints nothing to Claude, exits 0 and Claude Code carries on; a missing script still leaves Python's error on stderr. `"disableAllHooks": true` in your settings turns them off, along with every other hook.
 
@@ -527,7 +528,7 @@ The plugin stays lean because its size limits fail the build. An addition that w
 | What | Limit |
 |---|---|
 | `tools/parsec.py` | 1,510 lines |
-| `tools/hooks.py` | 160 lines |
+| `tools/hooks.py` | 200 lines |
 | All tests | 2,019 lines |
 | The frozen checkers | 522 lines |
 | All skill, template, agent and model prose | 16,885 words |

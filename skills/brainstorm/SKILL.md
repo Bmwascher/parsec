@@ -44,7 +44,7 @@ Nothing is built without one. When the spec stands so, the driver asks, before t
 
 ## The pre-build debate
 
-The chain over `spec.md` (`debate`, "The chain"), `--kind design`, then the Fable design look (`debate`, "The Fable looks"). When both end, the driver posts what they changed and:
+The chain over `spec.md` (`debate`, "The chain"), `--kind design`, then the Fable design look (`debate`, "The Fable looks"). When both end, the driver, with what they changed in the turn's last reply:
 
 - continues to `build` if a go is on record and neither changed what the feature does;
 - pauses and asks when no go is on record, or when either changed what the feature does (a new behaviour, a dropped one, a different interface).
