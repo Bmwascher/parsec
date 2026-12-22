@@ -847,7 +847,7 @@ def claude_said(session, start):
 
 
 def tokens(said, classes=("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens", "output_tokens")):
-    """A run's tokens by the model that answered and by billing class, or None; each message id counts once, as Claude Code writes a record per block (harness audit, 2026-12-22: no record held a token count)."""
+    """A run's tokens by the model each record names and by class, cache writes of both lifetimes as one, or None; each message id counts once, as Claude Code writes a record per block (harness audit, 2026-12-22: no record held a token count)."""
     out = {}
     for m in {m.get("id"): m for m in said or [] if isinstance(m.get("usage"), dict)}.values():
         out[m.get("model")] = {c: out.get(m.get("model"), {}).get(c, 0) + (m["usage"].get(c) or 0) for c in classes}
@@ -976,7 +976,7 @@ def collect(repo, feature, kind, n, lane, degraded=None, close_minor=None, run=N
     transcript = read_text(folder / "transcript.log") if (folder / "transcript.log").is_file() else ""
     verdict, counts = verdict_of(text), severity_counts(text)
     if verdict == "NONE" and text.strip():       # pre-review F3, Sol diff r1 F2: a draft, a cut reply or a line naming no single verdict word
-        warnings.append("the reply's last line is not a VERDICT line with one verdict word: rerun on the session, asking only for the verdict")
+        warnings.append("the reply's last line is not a VERDICT line with one verdict word: rerun on the session, asking only for the verdict (a content refusal on opus or fable: reword and rerun fresh)")
     elif verdict in VERDICTS[:3] and counts is None:   # 2026-09-25 audit: fld-7's derived briefs lost the counts line unseen; a BLIND lane has none (field audit 4)
         warnings.append("the reply has no counts line: count the findings by hand")
     continuity = next((s[11:].strip(" *") for ln in reversed(text.splitlines()) if (s := strip_line(ln)).upper().startswith("CONTINUITY:")), None) if pend.get("resumed") else None   # the last line that starts with the tag, after bullets and asterisks
