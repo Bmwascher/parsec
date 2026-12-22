@@ -1053,7 +1053,7 @@ def collect(repo, feature, kind, n, lane, degraded=None, close_minor=None, run=N
     except OSError as e:
         print(f"warning: summaries.md append failed: {e}")
     n = len(warnings) + (bool(bullets) and not ok)   # field audit 4: sed -n '/^###/,$p', tail and grep dropped a line printed above the block
-    print(f"\n{block}\n\nnext: post the block above in chat now, as is, outside a code block, before any other step" + (f"; {n} warning(s) above the block" if n else ""))   # 2026-10-04 Afterparty phases 2 to 4: 4 of 18 posted
+    print(f"\n{block}\n\nnext: post the block above in full in this turn's last reply, as is, outside a code block, with no tool call after it" + (f"; {n} warning(s) above the block" if n else ""))   # 2026-10-04 Afterparty phases 2 to 4: 4 of 18 posted
     return code
 
 
@@ -1332,7 +1332,7 @@ def preflight(args):
             saved = True
     except OSError as e:
         print(f"warning: the pre-flight line was not saved: {e}")
-    print(f"\nnext: post nothing now; this rides in the next {args.lane.capitalize()} summary" if saved else "\nnext: post the block above in chat now, as is, outside a code block")
+    print(f"\nnext: post nothing now; this rides in the next {args.lane.capitalize()} summary" if saved else "\nnext: post the block above in full in this turn's last reply, as is, outside a code block, with no tool call after it")
     return 64 if fail else 0
 
 

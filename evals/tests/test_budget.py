@@ -30,8 +30,8 @@ def test_tool_within_1510_lines():
     assert lines(REPO / "tools" / "parsec.py") <= 1510   # any-driver part two, 2026-12-16: Brandon, "A Cut, then raise (Recommended)" (Q-L1), the author command and the doctor on every host, the count left after the cutting pass (was 1,331); Brandon, 2026-11-22: "A Raise to built count (Recommended)", the Trigger regrade (was 1,309)
 
 
-def test_hooks_within_160_lines():
-    assert lines(REPO / "tools" / "hooks.py") <= 160   # any-driver part two, 2026-12-16: Brandon, "A Cut, then raise (Recommended)" (Q-L2), the Codex and Antigravity readers, no fair cut found, the count left after the cutting pass (was 116); Brandon, 2026-11-25: "Not too worried about the budgets"; the built count of the late-round check, its round-shape guard and its local-drive check (direct-build B12; was 80)
+def test_hooks_within_200_lines():
+    assert lines(REPO / "tools" / "hooks.py") <= 200   # full-block posts, 2026-12-21: Brandon, "Yes" to a raise to 200 (was 160); any-driver part two, 2026-12-16: Brandon, "A Cut, then raise (Recommended)" (Q-L2), the Codex and Antigravity readers, no fair cut found, the count left after the cutting pass (was 116); Brandon, 2026-11-25: "Not too worried about the budgets"; the built count of the late-round check, its round-shape guard and its local-drive check (direct-build B12; was 80)
 
 
 def test_tests_within_2019_lines():
