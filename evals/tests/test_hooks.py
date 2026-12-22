@@ -263,7 +263,7 @@ def test_codex_stop(tmp_path, lines, fields, want):
     assert hook("Stop", rollout(tmp_path, *lines, **fields, last_assistant_message="Done.")) == (0, want, b"")
 
 
-@pytest.mark.parametrize("lines,fields,want", [((pre(1), said(1), pre(2)), OFF, owes(GREEN)), ((pre(1), pre(2), said(1)), OFF, owes(GREEN)), ((pre(1), pre(2), said(2)), OFF, b""),
+@pytest.mark.parametrize("lines,fields,want", [((pre(1), said(1), pre(2)), OFF, owes(GREEN)), ((pre(1), pre(2), said(1)), OFF, owes(GREEN)), ((pre(1), pre(2), said(2)), OFF, b""), ((pre(1), rec("assistant", [{"type": "text", "text": GREEN}])), OFF, owes(GREEN)),
                                                ((pre(1), said(1), pre(1), numbered(json.loads(pre(1))["message"]["content"][0]["content"])), OFF, b""),   # the same block again, as a numbered Read too (Fable design r1 F9)
                                                ((pre(1), pre(2), said(1)), {**OFF, "last_assistant_message": f"{GREEN}\n\n**panel**\n"}, owes(GREEN)), ((pre(1), pre(2)), {**OFF, "last_assistant_message": f"{GREEN}\n\n**panel**\n"}, owes(GREEN)), ((pre(1), pre(2), said(1)), {**OFF, "last_assistant_message": GREEN + "\n\nthe second"}, b""),   # one post counted once; the transcript lags (Astra design r1 F2)
                                                ((NOTE, POSTED, numbered(BLOCK)), OFF, b""), ((NOTE.replace("→ **Answer:** pending", "- **? · Minor:** a title"), rec("assistant", [{"type": "text", "text": f"{SAID}\n\n- **F1 · Minor:** a title\n  → **Fix:** done"}])), OFF, b""),   # an ID filled in, an answer in the driver's own words
