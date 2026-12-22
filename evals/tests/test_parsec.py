@@ -26,11 +26,9 @@ def env(tmp_path, monkeypatch):
     (home / ".codex" / "sessions" / "2026").mkdir(parents=True)
     monkeypatch.setenv("USERPROFILE", str(home))
     monkeypatch.setenv("HOME", str(home))
-    repo = tmp_path / "proj"
-    repo.mkdir()
+    repo = tmp_path / "proj"; repo.mkdir()
     git("init", "-q", "-b", "main", cwd=repo)
-    git("config", "user.email", "t@example.invalid", cwd=repo)
-    git("config", "user.name", "t", cwd=repo)
+    git("config", "user.email", "t@example.invalid", cwd=repo); git("config", "user.name", "t", cwd=repo)
     (repo / "AGENTS.md").write_text("# Rules\n\n## Lua style\n\nx\n\n## Git\n\ny\n", encoding="utf-8")
     (repo / "code.txt").write_text("one\n", encoding="utf-8")
     (repo / ".gitignore").write_text("docs/\n.claude/\nignored.txt\n", encoding="utf-8")
@@ -40,14 +38,12 @@ def env(tmp_path, monkeypatch):
     (repo / "code.txt").write_text("one\ntwo\n", encoding="utf-8")
     git("commit", "-qam", "head", cwd=repo)
     head = git("rev-parse", "HEAD", cwd=repo)
-    wt = tmp_path / "wt"
-    wt.mkdir()
+    wt = tmp_path / "wt"; wt.mkdir()
     (repo / ".claude").mkdir()
     (repo / ".claude" / "parsec.toml").write_text(
         f'docs_root = "docs"\nworktrees = "{wt.as_posix()}"\n[[context]]\npath = "AGENTS.md"\nrole = "rubric"\n'
         'sections = ["Lua style", "Git"]\n', encoding="utf-8")
-    feat = repo / "docs" / "09-22-x"
-    feat.mkdir(parents=True)
+    feat = repo / "docs" / "09-22-x"; feat.mkdir(parents=True)
     (feat / "spec.md").write_text("# Spec\n\nthe spec\n", encoding="utf-8")
     (feat / "ledger.md").write_text("# Ledger\n\n", encoding="utf-8")
     brief = tmp_path / "brief.md"
@@ -328,8 +324,7 @@ def test_continuity_and_wrote_files(env):
 # row 7: exit codes and the record a dead CLI leaves (2026-09-21 launch line; old item 32)
 def test_exit_codes_and_dead_cli(env):
     e = env
-    e.mp.setenv("FAKE_EXIT", "1")
-    e.mp.setenv("FAKE_REPLY", "")
+    e.mp.setenv("FAKE_EXIT", "1"); e.mp.setenv("FAKE_REPLY", "")
     code, out = rnd(e, 1)
     assert code == 65 and "cli exit: 1" in out and "transcript tail" in out
     r = e.record("design", 1, "astra")
@@ -1162,12 +1157,10 @@ def test_driver_model_and_lane_swap(env):
 
 # row 20: outside Claude Code the Opus and Fable seats run as round run lanes on claude -p (any-driver B12 to B16; probes C4 to C10, 2026-12-15; Q4 A)
 def test_seat_lane_outside_claude_code(env):
-    e = env
-    seat = lambda lane, kind, n, *x: run(e, "round", "run", "--feature", "09-22-x", "--kind", kind, "--round", str(n), "--lane", lane, "--brief", str(e.brief), "--head", e.head, "--base", e.base, *x)
+    e, seat = env, lambda lane, kind, n, *x: run(e, "round", "run", "--feature", "09-22-x", "--kind", kind, "--round", str(n), "--lane", lane, "--brief", str(e.brief), "--head", e.head, "--base", e.base, *x)
     sent, last = lambda kind, n, lane: (e.feat / "rounds" / f"{kind}-r{n}-{lane}" / "brief.md").read_bytes(), lambda flag: (a := e.calls()[-1])[a.index(flag) + 1]
-    e.brief.write_bytes(b"# Brief\n\n## 2. Task\n\nread it\n\n## 3. Rules\n\n- r\n\n## 7. Final check\n"); (e.tmp / "look").mkdir()
+    e.brief.write_bytes(b"# Brief\n\n## 2. Task\n\nread it\n\n## 3. Rules\n\n- r\n\n## 7. Final check\n"); (e.tmp / "look").mkdir(); (e.tmp / "refs" / "other").mkdir(parents=True)
     with open(e.repo / ".claude" / "parsec.toml", "a", encoding="utf-8") as f: f.write(f'[[context]]\npath = "{(e.tmp / "look").as_posix()}"\nrole = "lookup"\n[[context]]\npath = "{(e.tmp / "refs").as_posix()}"\nrole = "reference-code"\n')
-    (e.tmp / "refs" / "other").mkdir(parents=True)
     for k, v in (("FAKE_STDOUT", "Summary.\n\nCritical: 0, Important: 0, Minor: 0\n\nVERDICT: PASS\n"), ("FAKE_STDIN_COPY", str(e.tmp / "stdin.bin")), ("FAKE_ENV_DUMP", str(e.tmp / "env.json")), ("ANTHROPIC_API_KEY", "k"), ("ANTHROPIC_AUTH_TOKEN", "t")): e.mp.setenv(k, v)
     assert (r := seat("opus", "prereview", 1))[0] == 64 and "under Claude Code the opus and fable seats are subagents: round prepare, then dispatch the agent" in r[1] and not (e.feat / "rounds" / "prereview-r1-opus").exists()   # B14, Q4 A
     assert (r := run(e, "round", "prepare", "--feature", "09-22-x", "--kind", "prereview", "--round", "1", "--lane", "opus", "--brief", str(e.brief), "--head", e.head, "--base", e.base, "--driver", "codex"))[0] == 64 and "under Codex the opus and fable seats run as lanes: round run --lane opus" in r[1] and not (e.feat / "rounds" / "prereview-r1-opus").exists() and not e.calls()
@@ -1181,7 +1174,14 @@ def test_seat_lane_outside_claude_code(env):
     assert seat("fable", "lastlook", 3, "--driver", "codex", "--fresh")[0] == 0 and last("--session-id") != sid and b"Fable-look insert" in sent("lastlook", 3, "fable")
     e.mp.setenv("FAKE_STDOUT", "cut short"); assert seat("fable", "lastlook", 4, "--driver", "codex", "--fresh")[0] == 65; e.mp.setenv("FAKE_STDOUT", "VERDICT: PASS\n")
     assert seat("fable", "lastlook", 4, "--driver", "codex")[0] == 0 and "--resume" in e.calls()[-1] and b"Fable-look insert" in sent("lastlook", 4, "fable")   # Astra diff r2 F1: after a gate restart, a new look's retry is still a first look, whatever verdicts earlier looks gave
-    (s := e.tmp / "s.jsonl").write_text(json.dumps({"type": "assistant", "message": {"id": "m1", "model": "claude-opus-5-6", "usage": {"input_tokens": 1, "output_tokens": 2}}}) + "\n", encoding="utf-8"); e.mp.setenv("FAKE_SESSION", str(s)); assert seat("opus", "prereview", 1, "--driver", "agy")[0] == 0 and e.record("prereview", 1, "opus")["driver_model"] is None and s.write_text(s.read_text(encoding="utf-8").replace('"m1"', '"m2"').replace(": 2}", ": 9}"), encoding="utf-8") and seat("opus", "prereview", 2, "--driver", "agy")[0] == 0 and "--resume" in e.calls()[-1] and b"### Diff insert" in sent("prereview", 2, "opus") and e.record("prereview", 2, "opus")["tokens"] == {"claude-opus-5-6": {"input_tokens": 1, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 0, "output_tokens": 9}}; e.mp.delenv("FAKE_SESSION")   # B7: a seat never stops for an unread model; round 2 counts its own message m2 alone, never round 1's (harness audit, Opus pre-review F1); a resumed pre-review keeps its insert
+    says = lambda i, n: ((f := e.tmp / f"{i}.jsonl").write_text(json.dumps({"type": "assistant", "message": {"id": i, "model": "claude-opus-5-6", "usage": {"input_tokens": 1, "output_tokens": n}}}) + "\n", encoding="utf-8"), e.mp.setenv("FAKE_SESSION", str(f)))   # what the next run adds to its session file
+    spent = lambda k, n: e.record("prereview", k, "opus")["tokens"] == {"claude-opus-5-6": {"input_tokens": 1, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 0, "output_tokens": n}}
+    says("m1", 2); assert seat("opus", "prereview", 1, "--driver", "agy")[0] == 0 and e.record("prereview", 1, "opus")["driver_model"] is None and spent(1, 2)   # B7: a seat never stops for an unread model
+    says("m2", 9); assert seat("opus", "prereview", 2, "--driver", "agy")[0] == 0 and "--resume" in e.calls()[-1] and b"### Diff insert" in sent("prereview", 2, "opus")   # a resumed pre-review keeps its insert
+    assert spent(2, 9)                           # its own message alone, never round 1's (harness audit, Opus pre-review F1)
+    says("m3", 4); e.mp.setenv("FAKE_STDOUT", "cut short"); real = parsec.run_child
+    with pytest.MonkeyPatch.context() as m: m.setattr(parsec, "run_child", lambda *a: sys.exit(real(*a) and 9)); assert seat("opus", "prereview", 3, "--driver", "agy")[0] == 9   # the tool is stopped before it records the round
+    assert run(e, "round", "collect", "--feature", "09-22-x", "--kind", "prereview", "--round", "3", "--lane", "opus")[0] == 65 and spent(3, 4); e.mp.delenv("FAKE_SESSION"); e.mp.setenv("FAKE_STDOUT", "VERDICT: PASS\n")   # Sol diff r1 F1
     e.mp.setenv("CODEX_THREAD_ID", "th-9"); (e.home / ".codex" / "sessions" / "2026" / "rollout-x-th-9.jsonl").mkdir(); e.mp.delenv("CLAUDECODE")   # Sol diff r1 F1: a rollout that cannot be opened (here a folder) is an unread model (B7)
     assert seat("opus", "prereview", 3)[0] == 0 and seat("opus", "prereview", 4, "--driver-model", "gpt-6-luna")[0] == 0 and e.record("prereview", 4, "opus")["driver_model"] == "gpt-6-luna" and (r := run(e, "doctor", "--lane", "astra", "--kind", "design", "--feature", "09-22-x"))[0] == 64 and "the driver's model is not read (" in r[1], r[1]
     e.mp.delenv("CODEX_THREAD_ID"); e.mp.setenv("CLAUDECODE", "1")

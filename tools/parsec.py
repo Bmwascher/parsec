@@ -52,6 +52,7 @@ PROMPT = "Read the file .parsec/brief.md and follow it exactly."   # kimi, muse 
 CONTINUITY = ("\n- This is a resumed round: above the VERDICT line, one line starting `CONTINUITY:` naming the verdict word of your most recent "
               "earlier round in this debate and one finding you raised there, or \"no findings\" if you raised none.\n")   # 2026-09-28 audit: gk-4's derived briefs lost it
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+listed = lambda names: "; ".join(names[:5]) + f"; and {len(names) - 5} more" * (len(names) > 5)
 MUSE_AUTH = lambda: Path.home() / ".config" / "muse" / "auth.json"   # 2026-10-12: muse has no login status command; presence only, never opened
 VRUN = r"(\d+(?:\.\d+)*)(-[\w.]+)?(?:\+[\w.]+)?"   # the version run vkey reads and the amber line prints whole (Sol design r1 F4 of 0.1.40): "codex-cli 0.159.2", "Muse Code 1.4.9 (1.4.9-R6297.1)", "0.164.0-alpha.2", "1.2.3+b"
 vkey = lambda v: (lambda m: (tuple(map(int, re.sub(r"^(0+\.)+", "", m[1][::-1])[::-1].split("."))), not m[2]))(re.search(VRUN, v))   # Q2-A (Brandon, 2026-10-17): trailing zero parts dropped, so 2.2 is 2.2.0 at any length (Sol design r1 F5 of 0.1.40), by an anchored pattern on the reversed run, so the work is linear (r2 F6); then a "-" suffix is before its release, so 0.164.0-alpha.2 is behind 0.164.0; "+" build data is no pre-release
@@ -813,7 +814,8 @@ def prepare(args, launch):
     pending = {"kind": args.kind, "round": args.round, "lane": args.lane, "head": args.head, "base": args.base,
                "start": stamp(), "brief_sha256": sha256(args.brief), "tier": "fast" if args.fast and args.lane in ("astra", "sol") else "default",
                "model": model, "effort": effort, "agent": agent, "resumed": bool(session), "session": session or (str(uuid.uuid4()) if args.lane == "muse" or launch and not cli else None),   # D3: muse, and a seat on claude -p (C4), take the tool's own id from round 1
-               "subject": subject, "worktree": str(tree), "feature": frel, "driver": drv[0], "driver_model": dm[0], "warnings": warnings}
+               "subject": subject, "worktree": str(tree), "feature": frel, "driver": drv[0], "driver_model": dm[0], "warnings": warnings,
+               **({"said_from": f.stat().st_size if (f := claude_session_file(session)) else 0} if launch and not cli else {})}   # a resumed seat counts only what this round adds; saved before the run, so a stopped one still counts (Sol diff r1 F1)
     write_json(folder / "pending.json", pending)
     for wl in warnings:                          # field audit 4: round run printed them only after the lane had finished
         print(f"warning: {wl}", flush=True)
@@ -901,8 +903,7 @@ def author(args):
     write_json(rec, {"kind": "author", "round": n, "agent": agent, "model": model, "effort": effort, "session": session, "resumed": resumed, "driver": drv[0], "start": t0, "end": stamp(),
                      "seconds": secs, "cli_exit": code, "timeout": code is None, "tokens": tokens(msgs), "spec_changed": spec_changed, "wrote": wrote, "others": others})   # no verdict: verify, prepare and collect read nothing new
     said, warnings = "changed" if spec_changed else "unchanged", []
-    ledger_line(fdir, f"author r{n}: spec.md {said}" + ", TIMEOUT" * (code is None) + (f", WROTE-FILES: {'; '.join(wrote[:5])}" + f"; and {len(wrote) - 5} more" * (len(wrote) > 5) if wrote else "")
-                + (f", OTHER-CHANGES: {'; '.join(others[:5])}" + f"; and {len(others) - 5} more" * (len(others) > 5) if others else "") + f", rounds\\author-r{n}\\reply.md", warnings)
+    ledger_line(fdir, f"author r{n}: spec.md {said}" + ", TIMEOUT" * (code is None) + f", WROTE-FILES: {listed(wrote)}" * bool(wrote) + f", OTHER-CHANGES: {listed(others)}" * bool(others) + f", rounds\\author-r{n}\\reply.md", warnings)
     print((read_text(reply).rstrip("\n") if reply.is_file() else "") or "(no reply)")
     print(f"Author R{n}: spec.md {said} · cli exit {'none' if code is None else code} · {secs} s · {'resumed' if resumed else 'fresh'} session {session}")
     warnings = [f"the {CAP_SECONDS // 60}-minute cap ended the run: the next author run resumes it and asks it to finish (brainstorm)"] * (code is None) + warnings
@@ -918,7 +919,7 @@ def author(args):
 def run_round(args, primary, fdir, folder, pending, tree, read):
     row = dict(lane_row(args.lane), model=pending["model"], effort=pending["effort"]) if args.lane in CLI_LANES else None   # lane_model's choice, the alternate included; kimi_argv passes no effort
     reply, transcript = folder / "reply.md", folder / "transcript.log"
-    session = pending["session"]; start = f.stat().st_size if args.lane in AGENT_OF and (f := claude_session_file(session)) else 0   # a resumed seat counts only what this round adds
+    session = pending["session"]
     if args.lane == "kimi":
         argv = kimi_argv(row, session, tree.parent / "_empty-skills")
         env = dict(child_env(), KIMI_CODE_HOME=str(resolve_under(PLUGIN, row["home"])))
@@ -938,8 +939,7 @@ def run_round(args, primary, fdir, folder, pending, tree, read):
         out, err, stdin = transcript, transcript, folder / "brief.md"   # stdin is the file itself, never a pipe
         watch = lambda: [transcript, reply, codex_session_file(session or session_of("codex", read_text(transcript)))]
     code, secs = run_child(argv, tree, env, stdin, out, err, watch)
-    return collect(args.repo, args.feature, args.kind, args.round, args.lane,
-                   run={"cli_exit": code, "seconds": secs, "timeout": code is None, "tokens": tokens(claude_said(session, start)) if args.lane in AGENT_OF else None})
+    return collect(args.repo, args.feature, args.kind, args.round, args.lane, run={"cli_exit": code, "seconds": secs, "timeout": code is None})
 
 
 def collect(repo, feature, kind, n, lane, degraded=None, close_minor=None, run=None, agent_id=None, ran_ms=None):
@@ -990,7 +990,7 @@ def collect(repo, feature, kind, n, lane, degraded=None, close_minor=None, run=N
         clean = not writes
         if writes:
             verdict = "WROTE-FILES"               # replaces the verdict: a PASS from a reviewer that wrote never counts
-            warnings.append("reviewer wrote files: " + "; ".join(writes[:5]) + f"; and {len(writes) - 5} more" * (len(writes) > 5))
+            warnings.append("reviewer wrote files: " + listed(writes))
     tier, check = pend.get("tier", "default"), "unverified"
     if lane in ("astra", "sol") and pend.get("resumed") and session != "unknown":
         read = tier_readback(session)
@@ -1013,8 +1013,8 @@ def collect(repo, feature, kind, n, lane, degraded=None, close_minor=None, run=N
     warnings += [f"{i} is graded {g} with no Trigger: line under it, so it counts as Minor (templates/brief.md, Rules)" for i, g in regraded]
     if verdict == "FIX" and kind != "panel" and regraded and after[:2] == (0, 0):   # the verdict stays the reviewer's (verify keys on it); a panel's FIX judges options; a last look's PASS comes from its confirming question (design r1 F5)
         warnings.append("no Critical or Important finding stands after the regrade: " + ("this FIX answers the one confirming question, and a second FIX goes to Brandon (debate, The Fable looks)" if kind == "lastlook" and pend.get("resumed") and any(r.get("verdict") in VERDICTS and (r.get("kind"), r.get("lane")) == (kind, lane) and r["round"] < n and r.get("session") in (pend.get("session"), "unknown") for r in records(fdir)) else "answer each finding, then ask the one confirming question for the PASS (debate, The Fable looks)" if kind == "lastlook" else "the FIX closes on Minor once each finding is answered (round collect --close-minor)"))   # design r3 F18: that question resumes the agent of an earlier look with a verdict; r5, r6 F25: a retry after NONE resumes its own look's agent, never an earlier look's, so it is still the first look ("unknown": a look collected without --agent-id, as prepare reads it); a record with a verdict of this kind and lane holds its round, as prepare reads it (design look r1 F4)
-    rec = {**{k: v for k, v in pend.items() if k not in ("warnings",)}, "cli_version": cli_version, "session": session,
-           "continuity": continuity, "end": stamp(end), "seconds": run["seconds"], "tokens": run.get("tokens"), "cli_exit": run["cli_exit"],
+    rec = {**{k: v for k, v in pend.items() if k not in ("warnings", "said_from")}, "cli_version": cli_version, "session": session,
+           "continuity": continuity, "end": stamp(end), "seconds": run["seconds"], "tokens": tokens(claude_said(session, pend["said_from"])) if "said_from" in pend else None, "cli_exit": run["cli_exit"],
            "verdict": verdict, "clean_tree": clean, "tier": tier, "tier_check": check, "degraded": degraded,
            "closed_on_minor": None, "reply": str(reply) if text.strip() else None, "reply_sha256": sha256(reply) if text.strip() else None,
            "regraded": [f"{i} {g}" for i, g in regraded], "warnings": warnings}   # pre-review F2: a dead round's path is its rerun's
