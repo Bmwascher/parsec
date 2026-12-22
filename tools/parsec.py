@@ -52,7 +52,7 @@ PROMPT = "Read the file .parsec/brief.md and follow it exactly."   # kimi, muse 
 CONTINUITY = ("\n- This is a resumed round: above the VERDICT line, one line starting `CONTINUITY:` naming the verdict word of your most recent "
               "earlier round in this debate and one finding you raised there, or \"no findings\" if you raised none.\n")   # 2026-09-28 audit: gk-4's derived briefs lost it
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-listed = lambda names: "; ".join(names[:5]) + f"; and {len(names) - 5} more" * (len(names) > 5)
+first_five = lambda names: "; ".join(names[:5]) + f"; and {len(names) - 5} more" * (len(names) > 5)
 MUSE_AUTH = lambda: Path.home() / ".config" / "muse" / "auth.json"   # 2026-10-12: muse has no login status command; presence only, never opened
 VRUN = r"(\d+(?:\.\d+)*)(-[\w.]+)?(?:\+[\w.]+)?"   # the version run vkey reads and the amber line prints whole (Sol design r1 F4 of 0.1.40): "codex-cli 0.159.2", "Muse Code 1.4.9 (1.4.9-R6297.1)", "0.164.0-alpha.2", "1.2.3+b"
 vkey = lambda v: (lambda m: (tuple(map(int, re.sub(r"^(0+\.)+", "", m[1][::-1])[::-1].split("."))), not m[2]))(re.search(VRUN, v))   # Q2-A (Brandon, 2026-10-17): trailing zero parts dropped, so 2.2 is 2.2.0 at any length (Sol design r1 F5 of 0.1.40), by an anchored pattern on the reversed run, so the work is linear (r2 F6); then a "-" suffix is before its release, so 0.164.0-alpha.2 is behind 0.164.0; "+" build data is no pre-release
@@ -903,7 +903,7 @@ def author(args):
     write_json(rec, {"kind": "author", "round": n, "agent": agent, "model": model, "effort": effort, "session": session, "resumed": resumed, "driver": drv[0], "start": t0, "end": stamp(),
                      "seconds": secs, "cli_exit": code, "timeout": code is None, "tokens": tokens(msgs), "spec_changed": spec_changed, "wrote": wrote, "others": others})   # no verdict: verify, prepare and collect read nothing new
     said, warnings = "changed" if spec_changed else "unchanged", []
-    ledger_line(fdir, f"author r{n}: spec.md {said}" + ", TIMEOUT" * (code is None) + f", WROTE-FILES: {listed(wrote)}" * bool(wrote) + f", OTHER-CHANGES: {listed(others)}" * bool(others) + f", rounds\\author-r{n}\\reply.md", warnings)
+    ledger_line(fdir, f"author r{n}: spec.md {said}" + ", TIMEOUT" * (code is None) + f", WROTE-FILES: {first_five(wrote)}" * bool(wrote) + f", OTHER-CHANGES: {first_five(others)}" * bool(others) + f", rounds\\author-r{n}\\reply.md", warnings)
     print((read_text(reply).rstrip("\n") if reply.is_file() else "") or "(no reply)")
     print(f"Author R{n}: spec.md {said} · cli exit {'none' if code is None else code} · {secs} s · {'resumed' if resumed else 'fresh'} session {session}")
     warnings = [f"the {CAP_SECONDS // 60}-minute cap ended the run: the next author run resumes it and asks it to finish (brainstorm)"] * (code is None) + warnings
@@ -990,7 +990,7 @@ def collect(repo, feature, kind, n, lane, degraded=None, close_minor=None, run=N
         clean = not writes
         if writes:
             verdict = "WROTE-FILES"               # replaces the verdict: a PASS from a reviewer that wrote never counts
-            warnings.append("reviewer wrote files: " + listed(writes))
+            warnings.append("reviewer wrote files: " + first_five(writes))
     tier, check = pend.get("tier", "default"), "unverified"
     if lane in ("astra", "sol") and pend.get("resumed") and session != "unknown":
         read = tier_readback(session)
