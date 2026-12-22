@@ -7,6 +7,7 @@ stop: send the turn back once while no reply in the transcript holds in full the
 or, under Claude Code, while a round that round prepare named has its reply.md written and is not collected (2026-11-25 vc-arm0: the driver waited 3 h 51 min on a reply already on disk).
 Hosts (any-driver part two): Claude Code, Codex (its rollout, C1 to C3) and Antigravity (its transcript, C6, C7, C13), each read in its own shape and answered in its own."""
 import ctypes, itertools, json, os, re, stat, sys   # one line, as in tools/parsec.py (Brandon, 2026-11-25: "Check for a cut first")
+from collections import Counter
 from pathlib import Path
 
 PLUGIN = Path(__file__).resolve().parent.parent      # never the working directory
@@ -21,7 +22,7 @@ GO_ON = "If a reviewer is still running, or the next step waits on one, end the 
 WHY = "Text written before a tool call can reach the chat only as a summary, and a heading line alone does not count."   # platform.claude.com, Progress updates, read 2026-12-21
 HOW = "in full, oldest first, as is and outside a code block, with the additions the debate skill names, with no tool call after it (a round block no longer in your context is in the feature's summaries.md)"
 MARKED = ("### 🔴", "### 🟡", "### 🟢", "### ⚪")       # tools/parsec.py: MARKERS, the round heading and the pre-flight heading
-FOUND = re.compile(r"- [^:]+ · (?:Critical|Important|Minor)\b")   # a finding's bullet (tools/parsec.py, summary_bullets)
+FOUND = re.compile(r"- [^:]+ · (Critical|Important|Minor)\b")   # a finding's bullet and its grade (tools/parsec.py, summary_bullets)
 PROMPT = re.compile(rb'"promptId":"([\w-]+)"')         # Claude Code's id of the turn, on each prompt, notification and tool result, never on a queued one; a quoted copy is stored escaped
 
 
@@ -93,9 +94,9 @@ def local(folder):                                   # Sol diff r1 F1: a fixed d
     return ctypes.windll.kernel32.GetDriveTypeW(parts[0]) == 3 and not any(os.path.islink(p) or os.path.isjunction(p) for p in itertools.accumulate(parts[1:], os.path.join, initial=parts[0]))
 
 
-def full(body, rows):                                # every printed row but the answers is there: as many findings, whose IDs a driver fills in and whose titles it can reword, and each other row by its text up to its first colon (Opus pre-review F1, Sol diff r1 F1)
-    need = [r for r in body if r.strip() and not r.lstrip().startswith("→")]
-    return sum(map(bool, map(FOUND.match, rows))) >= sum(map(bool, map(FOUND.match, need))) and all(any(row.startswith(r.partition(":")[0]) for row in rows) for r in need if not FOUND.match(r))
+def full(body, rows):                                # Brandon, 2026-12-21, Q-S1 "S1": every printed row but the answers is there word for word, as often as printed; a finding counts by its grade alone, as a driver fills in its ID and can reword its title (Opus pre-review F1, Sol diff r1 F1, r2 F1, F2)
+    key = lambda row: m[1] if (m := FOUND.match(row)) else row.strip()
+    return Counter(key(r) for r in body if r.strip() and not r.lstrip().startswith("→")) <= Counter(map(key, rows))
 
 
 def post(owed, reply):                               # Sol design r1 F7, r2 F5: each heading line in the reply, with the rows under it, posts one owed block it holds in full: the one with the most rows in the reply as printed, or the oldest (Opus pre-review F2)
