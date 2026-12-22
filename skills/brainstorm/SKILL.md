@@ -32,7 +32,7 @@ Made when the request is classified as architectural and named; its name and lay
 
 ## Who writes
 
-Keep `notes.md` as a running record: each question, Brandon's exact answer, the chosen approach and what was rejected, verbatim, never a digest. Then dispatch the `author` (`agents/author.md`) in the background, named `Author: spec`, with the notes (or the handoff and its scoping section), the code paths and the same context paths a reviewer gets (the config's `[[context]]` entries), asking for the spec.
+Keep `notes.md` as a running record: each question, Brandon's exact answer, the chosen approach and what was rejected, verbatim, never a digest. Then dispatch the `author` (`agents/author.md`) in the background, named `Author: spec`, with the notes (or the handoff and its scoping section), the code paths and the same context paths a reviewer gets (the config's `[[context]]` entries), asking for the spec. After a content refusal, reword and dispatch afresh.
 
 The session never writes the spec itself, apart from the two clerical edits below and a Design-section correction during the build or the gate (`build`); any other edit waits for Brandon. The author's fresh context proves the notes complete and keeps the session small.
 
@@ -65,5 +65,5 @@ Shapes in `templates/ledger.md`: the head (the one place the base is written), t
 
 ## Known clashes, not fixed
 
-- "Spec" means the design document here and a busted test file in the projects. Noted, not renamed.
-- `brainstorm` never promises a clean run of the project's plan linter, which ignores the project's luacheck config (measured 2026-09-21).
+- "Spec" means the design document here and a busted test file in the projects.
+- `brainstorm` never promises a clean run of the project's plan linter, which ignores the project's luacheck config.
