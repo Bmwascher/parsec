@@ -151,7 +151,7 @@ def stop(event):                                     # 2026-10-17: the Sol R1 de
     if (said := event.get("last_assistant_message")) and said != last:   # the transcript may lag the last reply, a field the CLI marks optional; one post is never counted twice (Astra design r1 F2)
         post(owed, said)
     heads = [k[0] for k in owed if owed[k] and (k == newest or turns[k] and turns[k] == turns[newest])]   # an older turn's block is let go, so a long chat is never asked for its whole history; a host with no turn id owes the newest alone
-    names = " and ".join(f'the block that starts "{h}"' for h in heads)
+    names = f"{len(heads) - 8} older block(s), " * (len(heads) > 8) + " and ".join(f'the block that starts "{h}"' for h in heads[-8:])   # at most 8 quoted, the most one turn printed in the field: any tool result can print the heading's shape, so its text never fills the reason (security review of 0387363)
     missing = f"no reply in the transcript holds in full {names}, printed for you to post"
     at = ", ".join(late) + " (for a standalone panel's round, round collect takes --feature panels/<name>)"   # the warning: a same-named feature's panel round would be collected in its place (Sol diff r3 F1, Brandon Q-S B, R14)
     if late:                                         # every post in the turn's last reply; 2026-11-25 vc-arm0: a reason that ended the turn after the collect would leave the session idle one step later

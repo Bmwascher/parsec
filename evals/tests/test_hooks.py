@@ -14,10 +14,10 @@ BLOCK = f"Sol R1 Design Round\nverdict: FIX\n{HEAD}\nCritical 0 · Important 3 �
 NOTE = json.dumps({"type": "user", "message": {"role": "user", "content": f"<task-notification>\n<task-id>b8wxu9aeh</task-id>\n<status>completed</status>\n<event>{BLOCK}</event>\n</task-notification>"}}, ensure_ascii=False, separators=(",", ":"))
 SAID = f"{HEAD}\n\nCritical 0 · Important 3 · Minor 3"
 POSTED = json.dumps({"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": SAID}]}}, ensure_ascii=False, separators=(",", ":"))
-names = lambda heads: " and ".join(f'the block that starts "{h}"' for h in heads)
+names = lambda heads, older=0: f"{older} older block(s), " * bool(older) + " and ".join(f'the block that starts "{h}"' for h in heads)
 WHY = "Text written before a tool call can reach the chat only as a summary, and a heading line alone does not count."
 HOW = "in full, oldest first, as is and outside a code block, with the additions the debate skill names, with no tool call after it (a round block no longer in your context is in the feature's summaries.md)"
-owes = lambda *heads, answer="block": json.dumps({"decision": answer, "reason": f"parsec: no reply in the transcript holds in full {names(heads)}, printed for you to post. {WHY} Post now, {HOW}, then end the turn."}).encode("utf-8")
+owes = lambda *heads, answer="block", older=0: json.dumps({"decision": answer, "reason": f"parsec: no reply in the transcript holds in full {names(heads, older)}, printed for you to post. {WHY} Post now, {HOW}, then end the turn."}).encode("utf-8")
 DECISION = owes(HEAD)
 OFF = {"stop_hook_active": False}
 
@@ -267,7 +267,7 @@ def test_codex_stop(tmp_path, lines, fields, want):
                                                ((pre(1), said(1), pre(1), numbered(json.loads(pre(1))["message"]["content"][0]["content"])), OFF, b""),   # the same block again, as a numbered Read too (Fable design r1 F9)
                                                ((pre(1), pre(2), said(1)), {**OFF, "last_assistant_message": f"{GREEN}\n\n**panel**\n"}, owes(GREEN)), ((pre(1), pre(2)), {**OFF, "last_assistant_message": f"{GREEN}\n\n**panel**\n"}, owes(GREEN)), ((pre(1), pre(2), said(1)), {**OFF, "last_assistant_message": GREEN + "\n\nthe second"}, b""),   # one post counted once; the transcript lags (Astra design r1 F2)
                                                ((NOTE, POSTED, numbered(BLOCK)), OFF, b""), ((NOTE.replace("→ **Answer:** pending", "- **? · Minor:** a title"), rec("assistant", [{"type": "text", "text": f"{SAID}\n\n- **F1 · Minor:** a title\n  → **Fix:** done"}])), OFF, b""),   # an ID filled in, an answer in the driver's own words
-                                               ((turn(pre(1), "a"), turn(pre(2), "b"), rec("assistant", [{"type": "text", "text": f"{GREEN}\n\n**panel-2**"}])), OFF, b""), ((*(turn(NOTE.replace("R1", f"R{n}"), "a") for n in range(9)),), OFF, owes(*(HEAD.replace("R1", f"R{n}") for n in range(9)))), ((turn(R0, "a"), turn(NOTE, "a")), OFF, owes(HEAD.replace("R1", "R0"), HEAD)), ((turn(R0, "a"), turn(NOTE, "a"), POSTED), OFF, owes(HEAD.replace("R1", "R0"))),   # every block the newest one's turn printed is owed, oldest first
+                                               ((turn(pre(1), "a"), turn(pre(2), "b"), rec("assistant", [{"type": "text", "text": f"{GREEN}\n\n**panel-2**"}])), OFF, b""), ((*(turn(NOTE.replace("R1", f"R{n}"), "a") for n in range(9)),), OFF, owes(*(HEAD.replace("R1", f"R{n}") for n in range(1, 9)), older=1)), ((turn(R0, "a"), turn(NOTE, "a")), OFF, owes(HEAD.replace("R1", "R0"), HEAD)), ((turn(R0, "a"), turn(NOTE, "a"), POSTED), OFF, owes(HEAD.replace("R1", "R0"))),   # every block the newest one's turn printed is owed, oldest first
                                                ((turn(rec("result", "ran"), "a"), json.dumps({"type": "attachment", "attachment": {"type": "queued_command", "prompt": json.loads(R0)["message"]["content"]}}, ensure_ascii=False), turn(NOTE, "a")), OFF, owes(HEAD.replace("R1", "R0"), HEAD)),   # a queued notification has no promptId: it takes its turn's
                                                ((turn(R0, "a"), turn(NOTE, "b")), OFF, DECISION), ((R0, NOTE), OFF, DECISION)])   # an earlier turn's older block, or a host with no promptId: the newest alone
 def test_same_heading_blocks(tmp_path, lines, fields, want):
