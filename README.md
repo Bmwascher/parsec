@@ -315,7 +315,8 @@ Every long step runs **in the background with a readable name**, so you can see 
 > ### 🔴 Sol R2 Design Round: FIX (7 min, resumed)
 > **Needs you:** F4, contested twice. I recommend option a.
 >
-> Critical 0 · Important 2 · Minor 1<br>
+> Critical 0 · Important 2 · Minor 1
+>
 > Round 1: F1 closed · F2 reopened narrower · F4 still open
 >
 > - **F2 · Important (reopened):** the claim says one refresh; the gap is 1.5 s.<br>→ **Fix:** the claim becomes "at most 1.5 s late".

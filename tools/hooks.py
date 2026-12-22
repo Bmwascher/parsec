@@ -3,7 +3,7 @@
 compact: after a compaction in a session that launched a parsec skill, print the driver rule 3 line, then templates/driver-rules.md and templates/ledger.md (field audit 4, 2026-10-15: the reread held 2 of 31 times).
 agent: deny a parsec: agent dispatch that sets model (Moving Day phase 10 tasks 16, 19 and 23 built on Sonnet).
 stop: send the turn back once while no reply in the transcript holds in full the newest block the tool printed for posting, or another its turn printed (2026-10-04 Afterparty phases 2 to 4: 4 of 18 posted;
-2026-12-21: a post written before a tool call came back as a progress update, a summary, and a heading line alone then let 2,728 of 2,819 send-backs end),
+2026-12-21: a post written before a tool call can come back as a progress update, a summary; inferred, as 2,728 of 2,819 send-backs got a reply of one line or less, which the old check took),
 or, under Claude Code, while a round that round prepare named has its reply.md written and is not collected (2026-11-25 vc-arm0: the driver waited 3 h 51 min on a reply already on disk).
 Hosts (any-driver part two): Claude Code, Codex (its rollout, C1 to C3) and Antigravity (its transcript, C6, C7, C13), each read in its own shape and answered in its own."""
 import ctypes, itertools, json, os, re, stat, sys   # one line, as in tools/parsec.py (Brandon, 2026-11-25: "Check for a cut first")
@@ -19,10 +19,11 @@ REL = re.compile(r"[\w.-]+\\rounds\\(?:design|prereview|diff|lastlook|panel)-r\d
 LATE = "reply.md is written and the round is not collected (pending.json is present) in "
 RUN = "First, for each round whose reviewer has handed back, or with no hand-back has sent its task-notification, run round collect with --agent-id; --ran-ms is optional (without it the minutes count since prepare), so never wait for the notification."
 GO_ON = "If a reviewer is still running, or the next step waits on one, end the turn with that reply and wait for its hand-back."
-WHY = "Text written before a tool call can reach the chat only as a summary, and a heading line alone does not count."   # platform.claude.com, Progress updates, read 2026-12-21
+WHY = "Text written before a tool call can reach the chat only as a summary, and a heading line alone does not count when rows were printed under it."   # platform.claude.com, Progress updates, read 2026-12-21
 HOW = "in full, oldest first, as is and outside a code block, with the additions the debate skill names, with no tool call after it (a round block no longer in your context is in the feature's summaries.md)"
 MARKED = ("### 🔴", "### 🟡", "### 🟢", "### ⚪")       # tools/parsec.py: MARKERS, the round heading and the pre-flight heading
-FOUND = re.compile(r"- [^:]+ · (Critical|Important|Minor)\b")   # a finding's bullet and its grade (tools/parsec.py, summary_bullets)
+FOUND = re.compile(r"- (?:\*\*)?[^:·]+ · (Critical|Important|Minor)(?! \d)[^:]*:")   # a finding's bullet and its grade, with any note ("still open") up to its colon (tools/parsec.py, summary_bullets); a recap row such as "- Round 1 · Important 0" is none (Astra diff r1 F1)
+BREAK = re.compile(r"#{1,6}\s|([-*_])(?:[ \t]*\1){2,}[ \t]*$")   # a Markdown heading or any of its three rules (Astra diff r1 F2)
 PROMPT = re.compile(rb'"promptId":"([\w-]+)"')         # Claude Code's id of the turn, on each prompt, notification and tool result, never on a queued one; a quoted copy is stored escaped
 
 
@@ -95,14 +96,14 @@ def local(folder):                                   # Sol diff r1 F1: a fixed d
 
 
 def full(body, rows):                                # Brandon, 2026-12-21, Q-S1 "S1": every printed row but the answers is there word for word, as often as printed; a finding counts by its grade alone, as a driver fills in its ID and can reword its title (Opus pre-review F1, Sol diff r1 F1, r2 F1, F2)
-    key = lambda row: m[1] if (m := FOUND.match(row)) else row.strip()
+    key = lambda row: (m[1],) if (m := FOUND.match(row)) else row.strip()
     return Counter(key(r) for r in body if r.strip() and not r.lstrip().startswith("→")) <= Counter(map(key, rows))
 
 
 def post(owed, reply):                               # Sol design r1 F7, r2 F5: each heading line in the reply, with the rows under it, posts one owed block it holds in full: the one with the most rows in the reply as printed, or the oldest (Opus pre-review F2)
     parts = []
     for row in reply.splitlines():
-        if row.startswith(("#", "---")):             # any heading or rule ends a block's rows, as the tool prints none inside one, so a later section's bullets never count (Neon diff r1 F1)
+        if BREAK.match(row):             # any heading or rule ends a block's rows, as the tool prints none inside one, so a later section's bullets never count (Neon diff r1 F1)
             parts.append((row, []))
         elif parts and row.strip():
             parts[-1][1].append(row)
@@ -156,7 +157,7 @@ def stop(event):                                     # 2026-10-17: the Sol R1 de
     missing = f"no reply in the transcript holds in full {names}, printed for you to post"
     at = ", ".join(late) + " (for a standalone panel's round, round collect takes --feature panels/<name>)"   # the warning: a same-named feature's panel round would be collected in its place (Sol diff r3 F1, Brandon Q-S B, R14)
     if late:                                         # every post in the turn's last reply; 2026-11-25 vc-arm0: a reason that ended the turn after the collect would leave the session idle one step later
-        reason = f"parsec: {missing + '; and ' if heads else ''}{LATE}{at}. {WHY} {RUN} Then go on with the flow's next step, and in the turn's last reply post {names + ' and ' if heads else ''}every block the collects printed, {HOW}. {GO_ON}"
+        reason = f"parsec: {missing + '; and ' if heads else ''}{LATE}{at}. {WHY} {RUN} Then go on with the flow's next step, and in the turn's last reply post {'those blocks and ' if heads else ''}every block the collects printed, {HOW}. {GO_ON}"
     elif heads:
         reason = f"parsec: {missing}. {WHY} Post now, {HOW}, then end the turn."
     else:
