@@ -2,6 +2,21 @@
 
 Newest first. Each section opens with plain words for the user; the detail follows.
 
+## v0.1.71 (2026-12-22)
+
+From Codex or Antigravity, parsec now records how many tokens each Claude run used. Before, it recorded only the time, so you could not compare the cost of two runs. Also, when Claude refuses a review or a spec because of its content, parsec now starts a new conversation. If the old conversation goes on, Claude can refuse again.
+
+- `record.json` has a new field, `tokens`, for the Opus and Fable reviewers and for the author. It gives the input, cache write, cache read and output tokens for each model.
+- A run that continues an old conversation counts only its own tokens.
+- In Claude Code the field is empty, because the reviewers are subagents there.
+- Known limit: if you stop the tool while Claude still works, the count of that run can be too low. An author run that you stop has no record, and thus no count.
+- We tested the count with a simulated session, not with a live Claude run.
+- The debate and brainstorm skills tell the driver to reword a refused Opus, Fable or author run and to start it fresh. The other lanes run again on their own session, as before.
+- Known limit: if Claude refuses the one last question of a Fable look, the fresh run is a full look again.
+- When a run changes more than five files that it must not change, the message gives five names and the number of the others.
+- `models/opus.md` has notes from the guide for Opus 5.6 and from the first 12 reviewer rounds on that model.
+- `CLAUDE.md` and `README.md` now give the same rule for the size limits. First cut text. A word limit can then go up if the text is worth it. A line limit goes up only when Brandon agrees.
+
 ## v0.1.70 (2026-12-21)
 
 You now see each review summary in full. Before, a summary that Claude wrote before a tool call could reach you as one short sentence. The hook at the end of the turn then accepted the title line alone, so you did not see the findings.
