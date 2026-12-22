@@ -94,7 +94,7 @@ def local(folder):                                   # Sol diff r1 F1: a fixed d
 
 
 def full(body, rows):                                # the counts line and as many "- **" bullets as the printed block, where each finding and each pre-flight line is one: a driver fills in an ID, words the answers its own way and adds other rows, so neither the text nor those rows count (Opus pre-review F1)
-    bullets, counts = lambda lines: sum(r.lstrip().startswith("- **") for r in lines), COUNTS.search("\n".join(body))
+    bullets, counts = lambda lines: sum(r.startswith("- **") for r in lines), COUNTS.search("\n".join(body))
     return bool(rows or not any(body)) and bullets(rows) >= bullets(body) and (not counts or any(counts[0] in r for r in rows))
 
 
