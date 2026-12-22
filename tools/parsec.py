@@ -901,8 +901,8 @@ def author(args):
     write_json(rec, {"kind": "author", "round": n, "agent": agent, "model": model, "effort": effort, "session": session, "resumed": resumed, "driver": drv[0], "start": t0, "end": stamp(),
                      "seconds": secs, "cli_exit": code, "timeout": code is None, "tokens": tokens(msgs), "spec_changed": spec_changed, "wrote": wrote, "others": others})   # no verdict: verify, prepare and collect read nothing new
     said, warnings = "changed" if spec_changed else "unchanged", []
-    ledger_line(fdir, f"author r{n}: spec.md {said}" + ", TIMEOUT" * (code is None) + (f", WROTE-FILES: {'; '.join(wrote[:5])}" if wrote else "")
-                + (f", OTHER-CHANGES: {'; '.join(others[:5])}" if others else "") + f", rounds\\author-r{n}\\reply.md", warnings)
+    ledger_line(fdir, f"author r{n}: spec.md {said}" + ", TIMEOUT" * (code is None) + (f", WROTE-FILES: {'; '.join(wrote[:5])}" + f"; and {len(wrote) - 5} more" * (len(wrote) > 5) if wrote else "")
+                + (f", OTHER-CHANGES: {'; '.join(others[:5])}" + f"; and {len(others) - 5} more" * (len(others) > 5) if others else "") + f", rounds\\author-r{n}\\reply.md", warnings)
     print((read_text(reply).rstrip("\n") if reply.is_file() else "") or "(no reply)")
     print(f"Author R{n}: spec.md {said} · cli exit {'none' if code is None else code} · {secs} s · {'resumed' if resumed else 'fresh'} session {session}")
     warnings = [f"the {CAP_SECONDS // 60}-minute cap ended the run: the next author run resumes it and asks it to finish (brainstorm)"] * (code is None) + warnings
@@ -990,7 +990,7 @@ def collect(repo, feature, kind, n, lane, degraded=None, close_minor=None, run=N
         clean = not writes
         if writes:
             verdict = "WROTE-FILES"               # replaces the verdict: a PASS from a reviewer that wrote never counts
-            warnings.append("reviewer wrote files: " + "; ".join(writes[:5]))
+            warnings.append("reviewer wrote files: " + "; ".join(writes[:5]) + f"; and {len(writes) - 5} more" * (len(writes) > 5))
     tier, check = pend.get("tier", "default"), "unverified"
     if lane in ("astra", "sol") and pend.get("resumed") and session != "unknown":
         read = tier_readback(session)
