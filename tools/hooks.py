@@ -93,12 +93,12 @@ def local(folder):                                   # Sol diff r1 F1: a fixed d
     return ctypes.windll.kernel32.GetDriveTypeW(parts[0]) == 3 and not any(os.path.islink(p) or os.path.isjunction(p) for p in itertools.accumulate(parts[1:], os.path.join, initial=parts[0]))
 
 
-def full(body, rows):                                # the counts line and as many rows as the printed block, its answer rows aside: a driver words the answers its own way and adds rows
-    need, counts = [r for r in body if r.strip() and not r.lstrip().startswith("→")], COUNTS.search("\n".join(body))
-    return len(rows) >= len(need) and (not counts or any(counts[0] in r for r in rows))
+def full(body, rows):                                # the counts line and as many "- **" bullets as the printed block, where each finding and each pre-flight line is one: a driver fills in an ID, words the answers its own way and adds other rows, so neither the text nor those rows count (Opus pre-review F1)
+    bullets, counts = lambda lines: sum(r.lstrip().startswith("- **") for r in lines), COUNTS.search("\n".join(body))
+    return bool(rows or not any(body)) and bullets(rows) >= bullets(body) and (not counts or any(counts[0] in r for r in rows))
 
 
-def post(owed, reply):                               # Sol design r1 F7, r2 F5: each heading line in the reply, with the rows under it, posts the oldest owed block it holds in full
+def post(owed, reply):                               # Sol design r1 F7, r2 F5: each heading line in the reply, with the rows under it, posts one owed block it holds in full: the one with the most rows in the reply as printed, or the oldest (Opus pre-review F2)
     parts = []
     for row in reply.splitlines():
         if row.startswith(MARKED):
@@ -106,8 +106,8 @@ def post(owed, reply):                               # Sol design r1 F7, r2 F5: 
         elif parts and row.strip():
             parts[-1][1].append(row)
     for head, rows in parts:
-        if key := next((k for k in owed if owed[k] and head.startswith(k[0]) and full(k[1].splitlines(), rows)), None):
-            owed[key] = False
+        if fits := [k for k in owed if owed[k] and head.startswith(k[0]) and full(k[1].splitlines(), rows)]:
+            owed[max(fits, key=lambda k: len({*k[1].splitlines()} & {*rows}))] = False
 
 
 def stop(event):                                     # 2026-10-17: the Sol R1 design block came in a task-notification and went to the author unposted
@@ -150,7 +150,7 @@ def stop(event):                                     # 2026-10-17: the Sol R1 de
         return b""
     if (said := event.get("last_assistant_message")) and said != last:   # the transcript may lag the last reply, a field the CLI marks optional; one post is never counted twice (Astra design r1 F2)
         post(owed, said)
-    heads = [k[0] for k in owed if owed[k] and (k == newest or turns[k] and turns[k] == turns[newest])][-8:]   # an older turn's block is let go, so a long chat is never asked for its whole history; a host with no turn id owes the newest alone
+    heads = [k[0] for k in owed if owed[k] and (k == newest or turns[k] and turns[k] == turns[newest])]   # an older turn's block is let go, so a long chat is never asked for its whole history; a host with no turn id owes the newest alone
     names = " and ".join(f'the block that starts "{h}"' for h in heads)
     missing = f"no reply in the transcript holds in full {names}, printed for you to post"
     at = ", ".join(late) + " (for a standalone panel's round, round collect takes --feature panels/<name>)"   # the warning: a same-named feature's panel round would be collected in its place (Sol diff r3 F1, Brandon Q-S B, R14)
