@@ -9,7 +9,7 @@ Rules that cut across the flow are in `${CLAUDE_PLUGIN_ROOT}/templates/driver-ru
 
 ## Running a round
 
-The usual flags, so no `--help` call comes first (`round prepare` takes the first line too, a confirming question with `--resume <agent id>`; no `--base` in a design round, neither commit in a panel; `--agent-id` for opus and fable only):
+The usual flags, so no `--help` call comes first (`round prepare` takes the first line too, a resumed round with `--resume <agent id>`; no `--base` in a design round, neither commit in a panel; `--agent-id` for opus and fable only):
 
 ```
 round run --feature <folder> --kind <kind> --lane <lane> --round <n> --brief <file> --head <commit> --base <commit>
