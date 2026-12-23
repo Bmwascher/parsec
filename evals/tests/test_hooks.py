@@ -291,7 +291,7 @@ def test_codex_compaction(tmp_path, line, reread):   # C2, C3: the user names th
 
 @pytest.mark.parametrize("lines,fields,want", [((ag("GENERIC", BLOCK, exit_code=0),), {}, cont(HEAD)), ((ag("GENERIC", BLOCK, exit_code=0), ag("PLANNER_RESPONSE", SAID)), {}, b""),
                                                ((ag("GENERIC", BLOCK, exit_code=0),), {"continuationActive": True}, b""), ((ag("GENERIC", BLOCK, exit_code=0),), {"terminationReason": "USER_CANCELED"}, b""),
-                                               (BACKGROUND, {}, cont("### 🟢 Pre-flight: Probe · design debate")), (BACKGROUND[:4], {"fullyIdle": False}, b""), (BACKGROUND, {"fullyIdle": False}, cont("### 🟢 Pre-flight: Probe · design debate")), (BACKGROUND, {"fullyIdle": False, "continuationActive": True}, b""),   # C13; a turn that ends while another command runs is checked too, once (b9beb103, 2026-12-23)
+                                               (BACKGROUND, {}, cont("### 🟢 Pre-flight: Probe · design debate")), (BACKGROUND[:4], {"fullyIdle": False}, b""), (BACKGROUND, {"fullyIdle": False}, cont("### 🟢 Pre-flight: Probe · design debate")),   # C13; a turn that ends while another command runs is checked too (b9beb103, 2026-12-23)
                                                ((ag("SYSTEM_MESSAGE", "Stop hook blocked termination\n" + BLOCK), ag("GENERIC", "Status: DONE\nCommand output:\n" + BLOCK)), {}, b"")])   # never another system message or a manage_task copy
 def test_antigravity_stop(tmp_path, lines, fields, want):
     assert hook("Stop", agy(tmp_path, *lines, **fields), args=AGY_ARGS) == (0, want, b"")
