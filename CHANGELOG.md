@@ -2,6 +2,17 @@
 
 Newest first. Each section opens with plain words for the user; the detail follows.
 
+## v0.1.73 (2026-12-23)
+
+When an update fails, the doctor now shows you why. Before, it showed only the first line of the command's output. When the Antigravity app was open, the update of its plugin failed. The first line did not give the reason: the app used the plugin at that time.
+
+- A failed update now has a red mark and the word "failed". All the output of the command is below it.
+- This applies to Claude Code, to the parsec plugin on each host, and to each reviewer CLI.
+- The line of a successful update did not change.
+- Known limit: an update that stops at the 10-minute limit shows only that it timed out.
+- Known limit: the last line of the usual output and the first line of the error can be on one line. The doctor still shows all the text.
+- We tested this with a simulated failure, not with a real failed Antigravity update.
+
 ## v0.1.72 (2026-12-23)
 
 parsec now goes on with the next step when it does not need an answer from you. Before, a driver in Antigravity posted a review summary and then stopped to ask if it could proceed. It read the rule "post in the last reply of the turn" as an order to stop.
