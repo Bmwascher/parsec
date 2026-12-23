@@ -2,6 +2,16 @@
 
 Newest first. Each section opens with plain words for the user; the detail follows.
 
+## v0.1.72 (2026-12-23)
+
+parsec now goes on with the next step when it does not need an answer from you. Before, a driver in Antigravity posted a review summary and then stopped to ask if it could proceed. It read the rule "post in the last reply of the turn" as an order to stop.
+
+- The tool, the debate skill and the end-of-turn hook now tell the driver to go on when nothing waits on you.
+- In Antigravity, the driver can now end its turn while a command runs. We counted this in saved chats. In 1,761 of 1,762 cases, the driver went on after the command ended. In the other case, you wrote first.
+- In Codex, the driver stays in its turn until the command ends, as before. We did not test if Codex goes on by itself.
+- Known limit: in Antigravity, the hook does not check a turn that ends while a command runs. The driver must post each summary itself. The file `summaries.md` keeps all of them.
+- We did not test the new text with a live driver. The driver that stopped was possibly in plan mode, and that can be a second cause.
+
 ## v0.1.71 (2026-12-22)
 
 From Codex or Antigravity, parsec now records how many tokens each Claude run used. Before, it recorded only the time, so you could not compare the cost of two runs. Also, when Claude refuses a review or a spec because of its content, parsec now starts a new conversation. If the old conversation goes on, Claude can refuse again.
