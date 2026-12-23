@@ -17,7 +17,7 @@ POSTED = json.dumps({"type": "assistant", "message": {"role": "assistant", "cont
 names = lambda heads, older=0: f"{older} older block(s), " * bool(older) + " and ".join(f'the block that starts "{h}"' for h in heads)
 WHY = "Text written before a tool call can reach the chat only as a summary, and a heading line alone does not count when rows were printed under it."
 HOW = "in full, oldest first, as is and outside a code block, with the additions the debate skill names, with no tool call after it (a round block no longer in your context is in the feature's summaries.md)"
-owes = lambda *heads, answer="block", older=0: json.dumps({"decision": answer, "reason": f"parsec: no reply in the transcript holds in full {names(heads, older)}, printed for you to post. {WHY} If nothing waits on Brandon and nothing runs, go on first. Then post, {HOW}, and end the turn."}).encode("utf-8")
+owes = lambda *heads, answer="block", older=0: json.dumps({"decision": answer, "reason": f"parsec: no reply in the transcript holds in full {names(heads, older)}, printed for you to post. {WHY} If nothing waits on Brandon and nothing runs, go on first. Then post, {HOW}, as the turn ends."}).encode("utf-8")
 DECISION = owes(HEAD)
 OFF = {"stop_hook_active": False}
 

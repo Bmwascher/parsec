@@ -161,7 +161,7 @@ def stop(event):                                     # 2026-10-17: the Sol R1 de
     if late:                                         # every post in the turn's last reply; 2026-11-25 vc-arm0: a reason that ended the turn after the collect would leave the session idle one step later
         reason = f"parsec: {missing + '; and ' if heads else ''}{LATE}{at}. {WHY} {RUN} Then go on with the flow's next step, and in the turn's last reply post {'those blocks and ' if heads else ''}every block the collects printed, {HOW}. {GO_ON}"
     elif heads:
-        reason = f"parsec: {missing}. {WHY} If nothing waits on Brandon and nothing runs, go on first. Then post, {HOW}, and end the turn."
+        reason = f"parsec: {missing}. {WHY} If nothing waits on Brandon and nothing runs, go on first. Then post, {HOW}, as the turn ends."
     else:
         return b""
     return json.dumps({"decision": "continue" if where == "agy" else "block", "reason": reason}).encode("utf-8")   # C7: Antigravity's Stop answer
