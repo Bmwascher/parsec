@@ -149,7 +149,7 @@ These are the reviewers from other companies. They run the design debate before 
 ![Seat](https://img.shields.io/badge/seat-reviewer--fable-7048e8?style=flat-square)
 ![Model](https://img.shields.io/badge/Claude_Fable_5.2-high_effort-d97757?style=flat-square)
 
-A fresh agent that reads the final head once the chain has ended. Its PASS names the exact commit that ships. Before the build, it gives the spec the same fresh look once the design chain has ended. The same seat also sits on panels, answers polls and gives advice when two positions need an outside view.
+A fresh agent that reads the final head once the chain has ended. Its PASS names the exact commit that ships, or the ledger carries it to the commit of its "fix now" Minors. Before the build, it gives the spec the same fresh look once the design chain has ended. The same seat also sits on panels, answers polls and gives advice when two positions need an outside view.
 
 > [!TIP]
 > Model notes in [`models/`](models/) record what each model and CLI actually does, each fact dated or marked UNMEASURED. Swapping a model means re-deciding its effort level from that model's own guide, because "high" doesn't mean the same amount of thinking across companies.
@@ -361,7 +361,7 @@ A **round** is one reviewer reading one package and returning one verdict. A **d
 |---|---|
 | ![Critical](https://img.shields.io/badge/Critical-e03131?style=flat-square) | Yes |
 | ![Important](https://img.shields.io/badge/Important-f08c00?style=flat-square) | Yes |
-| ![Minor](https://img.shields.io/badge/Minor-868e96?style=flat-square) | Never after a PASS. It's fixed or recorded, then the debate closes. A last-look Minor triaged "fix now", a known limit whose line goes in your list included, is fixed and committed, your project's checks run on that commit, and the ledger records it. A known limit with only a ledger line is triaged "ride". Only a last look that ends FIX gets the one confirming question from the same Fable agent. |
+| ![Minor](https://img.shields.io/badge/Minor-868e96?style=flat-square) | Never, with one exception: a last look that ends FIX gets the one confirming question from the same Fable agent, even when only Minors are open. Otherwise it's fixed or recorded, then the debate closes. After a last-look PASS, a Minor triaged "fix now", a known limit whose line goes in your list included, is fixed and committed, your project's checks run on that commit, and the ledger records it. A known limit with only a ledger line is triaged "ride". |
 
 Wording-only findings never cost a round either: the reviewer grades them Minor, and only the reviewer grades a finding, apart from the regrade below. Code defects matter most, then tests, and quota is never spent on prose.
 
@@ -531,7 +531,7 @@ The plugin stays lean because its size limits fail the build. An addition that w
 | `tools/hooks.py` | 200 lines |
 | All tests | 2,019 lines |
 | The frozen checkers | 522 lines |
-| All skill, template, agent and model prose | 16,885 words |
+| All skill, template, agent and model prose | 16,991 words |
 | Any one skill | 2,552 words |
 
 The notes for the Muse and Kimi lanes are not counted, because a session reads them only when that lane runs: Muse as the backup, Kimi by name.
