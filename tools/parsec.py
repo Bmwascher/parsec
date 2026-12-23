@@ -26,6 +26,7 @@ HOST_UPDATES = {"claude": (["plugin", "marketplace", "update", "parsec"], ["plug
                 "agy": (["plugin", "install", PARSEC_SOURCE],)}   # C5: agy refuses parsec@<url>; C10 (each runs with no prompt) is owed at the release
 RPC_SECONDS = 15                                 # codex_trust's one deadline; a test overrides it
 MARKERS = {"FIX": "🔴", "PASS": "🟢", "ESCALATE": "🟡", "BLIND": "🟡"}   # the debate skill's summary shape; NONE and WROTE-FILES are white
+POST = "\nnext: post the block above in full in this turn's last reply (if nothing waits on Brandon, go on first and never ask for a go-ahead), as is, outside a code block, with no tool call after it"   # printed after a round block and a pre-flight; tools/hooks.py finds a block by its start
 VERDICTS = ("PASS", "FIX", "ESCALATE", "BLIND")
 SHELL_READS = "you may run read-only commands that read the tree or its history (git show, git log, git grep; rg is not on this sandbox's PATH); never a build, a test, a write or a fetch"   # 2026-09-23 audit: a driver's command ban cost a Sol round; 2026-09-28 audit: "not installed" was raised as a finding four times
 FILE_READS = "read with your file tools only; you have no shell; never a write or a fetch, except a seat's report path"   # Fable was told it had a shell; lanes/kimi-reviewer.md disallows Bash
@@ -1030,8 +1031,7 @@ def collect(repo, feature, kind, n, lane, degraded=None, close_minor=None, run=N
     print(f"{pretty_name(lane, kind, n)}\nverdict: {verdict}    " + ("in-session agent" if agent else f"cli exit: {run['cli_exit']}    {run['seconds']} s    "
           f"{'resumed' if pend.get('resumed') else 'fresh'} session {session}    tier {tier}") + (f"\ndegraded: {degraded}" if degraded else ""))
     print(f"repo:    {primary}    head {pend.get('head')}\nreply:   {reply}" + (f"\nsubject: {sub}" if sub else ""))
-    for w in warnings[said:]:
-        print(f"warning: {w}")
+    for w in warnings[said:]: print(f"warning: {w}")
     code = 67 if run["timeout"] else 66 if verdict == "WROTE-FILES" else 65 if verdict == "NONE" else (run["cli_exit"] or 0)
     if code and transcript:
         print("transcript tail:\n" + "\n".join(transcript.splitlines()[-5:]))
@@ -1053,7 +1053,7 @@ def collect(repo, feature, kind, n, lane, degraded=None, close_minor=None, run=N
     except OSError as e:
         print(f"warning: summaries.md append failed: {e}")
     n = len(warnings) + (bool(bullets) and not ok)   # field audit 4: sed -n '/^###/,$p', tail and grep dropped a line printed above the block
-    print(f"\n{block}\n\nnext: post the block above in full in this turn's last reply, as is, outside a code block, with no tool call after it" + (f"; {n} warning(s) above the block" if n else ""))   # 2026-10-04 Afterparty phases 2 to 4: 4 of 18 posted
+    print(f"\n{block}\n{POST}" + (f"; {n} warning(s) above the block" if n else ""))   # 2026-10-04 Afterparty phases 2 to 4: 4 of 18 posted; 2026-12-23: a driver read "last reply" as a stop and asked to proceed (keep-going)
     return code
 
 
@@ -1332,7 +1332,7 @@ def preflight(args):
             saved = True
     except OSError as e:
         print(f"warning: the pre-flight line was not saved: {e}")
-    print(f"\nnext: post nothing now; this rides in the next {args.lane.capitalize()} summary" if saved else "\nnext: post the block above in full in this turn's last reply, as is, outside a code block, with no tool call after it")
+    print(f"\nnext: post nothing now; this rides in the next {args.lane.capitalize()} summary" if saved else POST)
     return 64 if fail else 0
 
 
