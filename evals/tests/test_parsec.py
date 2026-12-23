@@ -722,7 +722,7 @@ def test_inputs_and_preflight(env):
     assert out.endswith("rides in the next Astra summary\n") and (e.feat / "rounds" / "preflight-astra.txt").is_file()   # 2026-10-04 Afterparty: 2 of 5 posted
     assert "(lanes.toml), fast\n" in run(e, "doctor", "--lane", "astra", "--kind", "design", "--feature", "09-22-x", "--fast")[1]
     assert run(e, "doctor", "--lane", "opus", "--kind", "design", "--feature", "docs/09-22-x")[0] == 0   # 2026-09-23: the docs-root prefix was refused by round run only
-    assert (r := run(e, "doctor", "--lane", "opus", "--kind", "panel", "--feature", "panels/09-23-new"))[0] == 0 and r[1].endswith("post the block above in full in this turn's last reply, as is, outside a code block, with no tool call after it\n")   # a new panel's pre-flight passes, for a panel round only (2026-09-23, Sol); no folder carries it (pre-review F1)
+    assert (r := run(e, "doctor", "--lane", "opus", "--kind", "panel", "--feature", "panels/09-23-new"))[0] == 0 and r[1].endswith("post the block above in full in this turn's last reply (if nothing waits on Brandon, go on first and never ask for a go-ahead), as is, outside a code block, with no tool call after it\n")   # a new panel's pre-flight passes, for a panel round only (2026-09-23, Sol); no folder carries it (pre-review F1)
     assert run(e, "doctor", "--lane", "opus", "--kind", "design", "--feature", "panels/09-23-new")[0] == 64
     git("worktree", "add", "--detach", str(e.tmp / "side"), e.head, cwd=e.repo)   # 2026-10-17 KitnUI: a worktree session's seat could not write its reply into the primary's docs root
     e.mp.chdir(e.tmp / "side")                                    # the session's own folder, whatever --repo names (Sol diff r2 F1)
@@ -1016,7 +1016,7 @@ def test_named_evidence(env):
     out = rnd(e, 1)[1]
     ctx = (e.wt / "_review" / "proj-09-22-x-design-astra" / ".parsec" / "context.md").read_text(encoding="utf-8")
     assert "- notes: .parsec/notes.md, the brainstorm record" in ctx and out.count("the brief names") == 2 and "names pages/canvas.json" in out and "names ghost.json" in out, out
-    assert out.index("names ghost.json") < out.index("verdict:") and out.endswith("with no tool call after it; 5 warning(s) above the block\n")   # field audit 4: printed only after the lane finished; a sed from ### dropped the post line
+    assert out.index("names ghost.json") < out.index("verdict:") and out.endswith("(if nothing waits on Brandon, go on first and never ask for a go-ahead), as is, outside a code block, with no tool call after it; 5 warning(s) above the block\n")   # field audit 4: printed only after the lane finished; a sed from ### dropped the post line
     assert "- evidence: .parsec/evidence/1-gate-zero.md is a copy of gate-zero.md" in ctx and "packed gate-zero.md from the feature folder" in out
     (e.feat / "rounds" / "answers.md").write_text("a\n", encoding="utf-8")   # pre-review F1, F2: the path as named, inside the feature folder only
     e.brief.write_text("Read `gate-zero.md`, `../other/gate-zero.md` and `rounds/answers.md`.\n", encoding="utf-8")

@@ -10,14 +10,14 @@ SKILL_LINE = ('{"type":"assistant","message":{"content":[{"type":"text","text":"
 TYPED_LINE = '{"type":"user","message":{"role":"user","content":"<command-message>parsec:build</command-message>\\n<command-name>/parsec:build</command-name>"}}'
 GIT_BASH = Path(subprocess.run(["git", "--exec-path"], capture_output=True, text=True).stdout.strip()).parents[2] / "bin" / "bash.exe"
 HEAD = "### 🔴 Sol R1 Design Round: FIX (4 min, fresh)"   # the 2026-10-17 block, as its task-notification carried it (transcript record 568)
-BLOCK = f"Sol R1 Design Round\nverdict: FIX\n{HEAD}\nCritical 0 · Important 3 · Minor 3\n→ **Answer:** pending\nnext: post the block above in full in this turn's last reply, as is, outside a code block, with no tool call after it"
+BLOCK = f"Sol R1 Design Round\nverdict: FIX\n{HEAD}\nCritical 0 · Important 3 · Minor 3\n→ **Answer:** pending\nnext: post the block above in full in this turn's last reply (if nothing waits on Brandon, go on first and never ask for a go-ahead), as is, outside a code block, with no tool call after it"
 NOTE = json.dumps({"type": "user", "message": {"role": "user", "content": f"<task-notification>\n<task-id>b8wxu9aeh</task-id>\n<status>completed</status>\n<event>{BLOCK}</event>\n</task-notification>"}}, ensure_ascii=False, separators=(",", ":"))
 SAID = f"{HEAD}\n\nCritical 0 · Important 3 · Minor 3"
 POSTED = json.dumps({"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": SAID}]}}, ensure_ascii=False, separators=(",", ":"))
 names = lambda heads, older=0: f"{older} older block(s), " * bool(older) + " and ".join(f'the block that starts "{h}"' for h in heads)
 WHY = "Text written before a tool call can reach the chat only as a summary, and a heading line alone does not count when rows were printed under it."
 HOW = "in full, oldest first, as is and outside a code block, with the additions the debate skill names, with no tool call after it (a round block no longer in your context is in the feature's summaries.md)"
-owes = lambda *heads, answer="block", older=0: json.dumps({"decision": answer, "reason": f"parsec: no reply in the transcript holds in full {names(heads, older)}, printed for you to post. {WHY} Post now, {HOW}, then end the turn."}).encode("utf-8")
+owes = lambda *heads, answer="block", older=0: json.dumps({"decision": answer, "reason": f"parsec: no reply in the transcript holds in full {names(heads, older)}, printed for you to post. {WHY} If nothing waits on Brandon and nothing runs, go on first. Then post, {HOW}, and end the turn."}).encode("utf-8")
 DECISION = owes(HEAD)
 OFF = {"stop_hook_active": False}
 
