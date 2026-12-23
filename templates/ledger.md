@@ -12,7 +12,7 @@ checkout: <path> (made by build | handed)
 
 ## Lines
 
-`<time>` is `YYYY-MM-DD HH:MM ±hhmm`, from the tool or, by hand, the clock in the writing command (2026-09-23): bash `$(date '+%Y-%m-%d %H:%M %z')`, PowerShell `$((Get-Date -Format 'yyyy-MM-dd HH:mm zzz') -replace ':(?=\d\d$)')`. A hand-written line stays within 200 characters; a reason passed to the tool stays within 130, and the tool refuses a longer one. Longer detail goes in a file the line names.
+`<time>` is `YYYY-MM-DD HH:MM ±hhmm`, from the tool or, by hand, the clock in the writing command (2026-09-23): bash `$(date '+%Y-%m-%d %H:%M %z')`, PowerShell `$((Get-Date -Format 'yyyy-MM-dd HH:mm zzz') -replace ':(?=\d\d$)')`. A hand-written line, its commit IDs abbreviated, stays within 200 characters; a reason passed to the tool stays within 130, and the tool refuses a longer one. Longer detail goes in a file the line names.
 
 A hand-written line never starts with a shape the tool writes: `<kind> r<n> <lane>:`, `author r<n>:` or `amendment <k>:` (field audit, 2026-09-23).
 
