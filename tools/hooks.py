@@ -116,7 +116,7 @@ def post(owed, reply):                               # Sol design r1 F7, r2 F5: 
 
 def stop(event):                                     # 2026-10-17: the Sol R1 design block came in a task-notification and went to the author unposted
     where = host(event)
-    if where == "agy" and (event["terminationReason"] != "NO_TOOL_CALL" or event["fullyIdle"] is not True):   # Sol design r1 F8: never a turn Brandon cancelled; C13: a background command still runs at a Stop with fullyIdle false
+    if where == "agy" and event["terminationReason"] != "NO_TOOL_CALL":   # Sol design r1 F8: never a turn Brandon cancelled; a Stop while a background command runs (fullyIdle false, C13) is checked too: continue leaves the command running, and its end still reaches the chat (probe, agy 1.6.3, 2026-12-23; b9beb103: a pre-flight went unposted there)
         return b""
     newest, owed, rounds, last, turn, turns = None, {}, set(), None, None, {}   # owed: each block printed for posting, keyed by its heading and its rows, true until a reply posts it (design r1, Sol F3); turns: the turn that printed each; rounds: each folder a report path row names
     with open(event.get("transcriptPath") or event["transcript_path"], "rb") as transcript:   # one record in memory at a time

@@ -2,6 +2,16 @@
 
 Newest first. Each section opens with plain words for the user; the detail follows.
 
+## v0.1.74 (2026-12-23)
+
+In Antigravity, parsec now also checks for a missed summary when a turn ends while a command runs. Before, the end-of-turn hook did not check such a turn. In one chat, the driver did not post a pre-flight summary, and nothing told it to.
+
+- The hook now sends the driver back one time to post the newest summary that is not in the chat. The command continues to run, and the driver still gets its result.
+- This removes the known limit of v0.1.72 for Antigravity.
+- Driver rule 8 now says that the hook runs at the end of each turn in Antigravity.
+- Known limit: a command can end while the driver posts the missed summary. The hook does not check the summary of that command until the end of a later turn.
+- We tested this with two live runs of the Antigravity command line, not in its desktop app.
+
 ## v0.1.73 (2026-12-23)
 
 When an update fails, the doctor now shows you why. Before, it showed only the first line of the command's output. When the Antigravity app was open, the update of its plugin failed. The first line did not give the reason: the app used the plugin at that time.
