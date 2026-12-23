@@ -1114,8 +1114,8 @@ def verify(args):
 
 # ---------------------------------------------------------------- doctor
 
-def probe(argv, env=None, timeout=10, stdin_text=None, whole=False):
-    """One CLI call with a 10-second timeout: a version call can start an updater. whole: all of standard output, not its first line (agy models)."""
+def probe(argv, env=None, timeout=10, stdin_text=None, whole=False, errors=False):
+    """One CLI call with a 10-second timeout: a version call can start an updater. whole: all of standard output, not its first line (agy models); errors: all the output of a failed call (an update)."""
     prog = shutil.which(argv[0])
     if not prog:
         return None, f"{argv[0]} not found on PATH"
@@ -1127,7 +1127,7 @@ def probe(argv, env=None, timeout=10, stdin_text=None, whole=False):
         kill_tree(p)                             # 2026-12-03: run() ended cmd.exe alone at the limit, then waited on the pipes that codex.CMD's child held (35.2 s, not 10); the tree is found while cmd.exe lives (Opus pre-review F1)
         return None, f"timed out after {timeout} s"   # Astra diff r1 F7: an update's limit is 600 s
     out = so if whole and not p.returncode else (so + se).strip()   # P11: agy models' rows are standard output, as printed; a line on standard error is no row (Sol F7, Astra F9); unstripped, so no row moves to a line start (Astra F29)
-    return p.returncode, out if whole else out.splitlines()[0] if out else ""
+    return p.returncode, out if whole or errors and p.returncode else out.splitlines()[0] if out else ""
 
 
 def freshness(good, ver, url, after=None):
@@ -1394,13 +1394,14 @@ def doctor(args):
         print("\nnext: run the doctor's update (`/parsec:doctor update` in Claude Code, `doctor --update` elsewhere): a CLI above is behind its latest release")
     if args.update:
         print("\nwarning: a debate may be open in another chat; its lane's update lands mid-debate\n")
-        code, msg = probe(CLAUDE + ["update"], timeout=600, env=child_env())   # part two B19: no stray key reaches an update either
-        print(f"- **update Claude Code:** exit {code}, {msg}")
+        def update(name, argv, env=None):        # 2026-12-23: agy's first line was "Cloning plugin from ...", its reason, the plugin in use, a later one; every line prints, as each CLI words its error its own way
+            code, msg = probe(argv, timeout=600, env=env or child_env(), errors=True)   # part two B19: no stray key reaches an update either
+            print(f"- **update {name}:** exit 0, {msg}" if code == 0 else "\n  - ".join([f"- 🔴 **update {name}:** failed, " + (f"exit {code}" if code else msg), *(l for l in msg.splitlines() if code and l.strip())]))
+            return code
+        update("Claude Code", CLAUDE + ["update"])
         for k, cli in (("claude", CLAUDE), ("codex", ccmd), ("agy", acmd)):
             if k == "claude" and (entry or clone) or k in hosts:   # Astra diff r1 F2: the marketplace the rows compare with is refreshed, the plugin only when installed
-                for tail in [t for t, on in zip(HOST_UPDATES[k], (clone or entry, entry)) if on] if k == "claude" else HOST_UPDATES[k]:
-                    code, msg = probe(cli + tail, timeout=600, env=child_env())
-                    print(f"- **update {HOSTS[k][0]} plugin:** exit {code}, {msg}")
+                for tail in [t for t, on in zip(HOST_UPDATES[k], (clone or entry, entry)) if on] if k == "claude" else HOST_UPDATES[k]: code = update(f"{HOSTS[k][0]} plugin", cli + tail)
             if k == "codex" and k in hosts:      # Brandon, Q-T B: an upgrade drops Codex's trust in parsec's hooks (C1)
                 st, why = codex_trust(ccmd, True) if code == 0 else (None, None)
                 print("- **trust Codex hooks:** " + ("skipped, the refresh failed" if code != 0 else f"{len(st)} parsec entries trusted" if st and set(st) == {"trusted"}
@@ -1409,8 +1410,7 @@ def doctor(args):
                     print("- **Codex session:** this session's parsec folder was replaced: start a new Codex session before the next parsec command")   # K1: behind() prints nothing under Codex
         lane_env = {k: v for k, v in child_env().items() if k != "MUSE_NO_AUTO_UPDATE"} | {"MUSE_SYNC_UPDATE": "1"}   # 2026-10-12: the update alone gets MUSE_SYNC_UPDATE, never with MUSE_NO_AUTO_UPDATE
         for upd, name in {tuple(r["update"]): ", ".join(m for m, s in rows.items() if s.get("update") == r["update"]) for r in rows.values() if r.get("update")}.items():   # one update per CLI, every lane named (2026-09-22 review, r3)
-            code, msg = probe(list(upd), timeout=600, env=lane_env)   # 2026-10-12: muse has no update subcommand; its launcher updates in the foreground
-            print(f"- **update {name}:** exit {code}, {msg}")
+            update(name, list(upd), lane_env)    # 2026-10-12: muse has no update subcommand; its launcher updates in the foreground
     return 64 if conf.startswith("🔴") else 0
 
 

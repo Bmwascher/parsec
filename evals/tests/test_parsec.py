@@ -1,7 +1,7 @@
 """Tests for tools/parsec.py, each standing on a recorded failure (step 5 of the rethink, rows 1 to 17).
 The fake CLI is evals/tests/fake_cli.py; no model call, no network. Rows that need junctions or
 taskkill run on Windows only."""
-import hashlib, importlib.util, json, os, pytest, shutil, stat, subprocess, sys, tempfile, time, uuid
+import hashlib, importlib.util, json, os, pytest, re, shutil, stat, subprocess, sys, tempfile, time, uuid
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
@@ -608,8 +608,7 @@ def test_doctor_stale_install(env):
     e.mp.setenv("FAKE_VERSION", "codex-cli 0.159.2")                 # 2026-10-17: codex-cli 0.159.2 read green with 0.163.0 out
     (new := e.tmp / "latest.json").write_text('{"version": "0.163.0"}', encoding="utf-8")
     (e.tmp / "bad.json").write_text('{"version": "error 404"}', encoding="utf-8")   # Sol design r1 F2: no version token, so latest unknown and never version 404
-    cmd = json.dumps([sys.executable, str(FAKE)])
-    upd = json.dumps([sys.executable, str(FAKE), "update"])
+    cmd, upd = json.dumps([sys.executable, str(FAKE)]), json.dumps([sys.executable, str(FAKE), "update"])
     (e.tmp / "lanes.toml").write_text(f'[astra]\nmodel = "a"\neffort = "high"\ncommand = {cmd}\nupdate = {upd}\nlatest = "{new.as_uri()}"\n'
                                       f'[sol]\nmodel = "s"\neffort = "high"\ncommand = {cmd}\nupdate = {upd}\nlatest = "{new.as_uri()}"\n'
                                       f'[neon]\nmodel = "g"\neffort = "high"\ncommand = {cmd}\nupdate = {upd[:-1]}, "agy"]\nlatest = "{(e.tmp / "none.json").as_uri()}"\n'
@@ -621,7 +620,7 @@ def test_doctor_stale_install(env):
     assert dump["AGY_CLI_DISABLE_AUTO_UPDATE"] == "true" and dump["MUSE_SYNC_UPDATE"] == "1" and "MUSE_NO_AUTO_UPDATE" not in dump and dump["PARSEC_LANE"] == "1" and "- **update Claude Code:** exit 0" in out   # 2026-10-12: muse has no update subcommand; its launcher updates in the foreground
     k = len(e.calls()); assert run(e, "doctor", "--update", "--driver", "codex", "--driver-model", "x") == (code, out) and [c for c in e.calls()[k:] if c[:1] == ["update"]] == [["update"], ["update"], ["update", "agy"], ["update", "muse"]]   # any-driver B5: the table and --update ignore both overrides (S4)
     e.mp.setattr(parsec, "CLAUDE", ["parsec-no-such-claude"])        # Brandon, 2026-10-16: "it should check and update the Claude code cli"
-    assert "\n- 🔴 **Claude Code:** parsec-no-such-claude not found on PATH\n" in run(e, "doctor")[1]
+    assert "\n- 🔴 **Claude Code:** parsec-no-such-claude not found on PATH\n" in (r := run(e, "doctor", "--update")[1]) and "\n- 🔴 **update Claude Code:** failed, parsec-no-such-claude not found on PATH\n" in r, r
     (e.home / ".config" / "muse").mkdir(parents=True); (e.home / ".config" / "muse" / "auth.json").write_text("{}", encoding="utf-8"); (e.wt / "t1").mkdir()
     e.mp.setattr(parsec, "CLAUDE_LATEST", new.as_uri())                # a red row makes no lookup, so its row gets no tail
     out = run(e, "doctor")[1]                                       # 2026-10-17: one row per CLI (Brandon); a CLI behind its latest release read green
@@ -685,7 +684,8 @@ def test_doctor_every_host(env):                     # any-driver part two B18 t
     assert all((g["MUSE_SYNC_UPDATE"], g["MUSE_NO_AUTO_UPDATE"]) == ("1", None) for g in upd if g["args"][1:2] in (["codex"], ["agy"])) and all(g["MUSE_SYNC_UPDATE"] is None for g in upd if g["args"][:1] == ["plugin"])
     for listing, write in (([("modified",) * 3], ({"result": {}},)), ([("modified",) * 3, ("trusted",) * 3], ({"error": {"code": -1, "message": "no"}},)), ([("modified",) * 3, None], ({"result": {}},)), ([("modified",) * 3, ()], ({"result": {}},))):   # B20: the trust left undone, an error answer, no answer to the read after the write
         rpc(listing, write); assert "- **trust Codex hooks:** failed (" in (r := run(e, "doctor", "--update")[1]) and "failed ()" not in r and "trust parsec's hooks in Codex's hooks screen" in r, (listing, r)
-    e.mp.setenv("FAKE_EXIT", "1"); n = len(e.calls()); assert "- **trust Codex hooks:** skipped, the refresh failed" in (r := run(e, "doctor", "--update")[1]) and not [c for c in e.calls()[n:] if c[:2] == ["rpc", "config/batchWrite"]], r; e.mp.delenv("FAKE_EXIT")
+    ups = ["Claude Code", "Claude Code plugin", "Claude Code plugin", "Codex plugin", "Antigravity plugin", "astra, sol", "neon"]; e.mp.setenv("FAKE_STDOUT", "Cloning plugin from x...\n\n"); e.mp.setenv("FAKE_STDERR", "Error: plugin is in use by another process\n"); r = run(e, "doctor", "--update")[1]; assert [l for l in r.splitlines() if "**update " in l] == [f"- **update {u}:** exit 0, Cloning plugin from x..." for u in ups] and "in use" not in r, r
+    e.mp.setenv("FAKE_EXIT", "1"); n = len(e.calls()); assert "- **trust Codex hooks:** skipped, the refresh failed" in (r := run(e, "doctor", "--update")[1]) and not [c for c in e.calls()[n:] if c[:2] == ["rpc", "config/batchWrite"]] and re.findall(r"- 🔴 \*\*update (.+?):\*\* failed, exit 1\n  - Cloning plugin from x\.\.\.\n  - Error: plugin is in use by another process\n", r) == ups and "- **update" not in r, r; [e.mp.delenv(k) for k in ("FAKE_EXIT", "FAKE_STDOUT", "FAKE_STDERR")]   # 2026-12-23: agy's first line was "Cloning plugin from ...", and its reason, the plugin in use, was lost
     rpc([("trusted",) * 3]); e.mp.setattr(parsec, "PLUGIN", cx / "0.1.9"); assert "- **Codex session:** this session's parsec folder was replaced: start a new Codex session before the next parsec command" in run(e, "doctor", "--update")[1]
     e.mp.setattr(parsec, "PLUGIN", cx / "0.1.66"); assert "Codex session" not in run(e, "doctor", "--update")[1]   # B19: a copy that is still the newest
     (copy := e.tmp / "plug-copy").mkdir(); shutil.copyfile(lanes, copy / "lanes.toml"); e.mp.setattr(parsec, "PLUGIN", copy); e.mp.setattr(parsec, "LANES_FILE", copy / "lanes.toml"); e.mp.setenv("FAKE_DELETE", str(copy / "lanes.toml")); n = len(e.calls())   # C15: the refresh replaces the folder this doctor runs from
