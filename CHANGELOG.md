@@ -2,6 +2,19 @@
 
 Newest first. Each section opens with plain words for the user; the detail follows.
 
+## v0.1.75 (2026-12-23)
+
+parsec now uses fewer review rounds when nothing important is open. Before, Fable got one more question after a PASS when it had asked for small fixes. In 30 days, 154 of these questions found 2 problems, and neither was in shipped code.
+
+- A last look that ends on PASS gets no more questions. The session makes the small fixes, runs the checks of your project, and writes a "minor fix" line in the ledger.
+- A last look that ends on FIX still gets its one question. A change after the review still starts the gate again, unless it is a gate fix or the version bump.
+- A small change can now have 100 changed lines. The limit was 20.
+- A change to combat, taint, secret values, a login, a payment or an access check is never small. A new or changed call to any API is also never small.
+- parsec now checks these limits again on the version that will merge. The changelog and the version number do not count. If the change is now too large, the reviewers from other companies read it, and then Fable looks again.
+- A rebased branch keeps its PASS only when the change is the same, spaces included. Before, the check did not see a changed space.
+- The debate skill now shows the usual commands for a round, so a driver does not need to ask for the help text first.
+- The word limit is now 17,101 in all (was 16,885).
+
 ## v0.1.74 (2026-12-23)
 
 In Antigravity, parsec now also checks for a missed summary when a turn ends while a command runs. Before, the end-of-turn hook did not check such a turn. In one chat, the driver did not post a pre-flight summary, and nothing told it to.
