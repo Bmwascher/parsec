@@ -13,6 +13,7 @@ parsec now uses fewer review rounds when nothing important is open. Before, Fabl
 - parsec now checks these limits again on the version that will merge. The changelog and the version number do not count. If the change is now too large, the reviewers from other companies read it, and then Fable looks again.
 - A rebased branch keeps its PASS only when the change is the same, spaces included. Before, the check did not see a changed space.
 - The debate skill now shows the usual commands for a round, so a driver does not need to ask for the help text first.
+- The word limit is now 17,101 in all (was 16,885).
 
 ## v0.1.74 (2026-12-23)
 
