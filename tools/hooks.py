@@ -12,7 +12,7 @@ from pathlib import Path
 
 PLUGIN = Path(__file__).resolve().parent.parent      # never the working directory
 BAD = (ValueError, LookupError, TypeError, AttributeError, OSError, RecursionError)   # 2026-10-16 diff pre-review r1 (Opus F2), Sol diff r1: a bad record is skipped, and never hides a later one
-PHRASE = "next: post the block above"                # tools/parsec.py ends a round block and a pre-flight with it; test_wiring counts the two
+PHRASE = "next: post the block above"                # tools/parsec.py ends a round block and a pre-flight with it (POST); test_wiring checks its one copy
 REPORT = "report path:"                              # round prepare prints it before an Opus or Fable round's reply.md (tools/parsec.py, prepare); test_inputs_and_preflight feeds that output to this hook
 ROUND = re.compile(r"[A-Za-z]:(?:\\[^\\/:*?\"<>|\x00-\x1f]+)*\\rounds\\(?:design|prereview|diff|lastlook|panel)-r\d+-(?:opus|fable)")   # an agent round folder on a local drive, the shape of every field row (probe C6); never a UNC path, which Windows would open over the network
 REL = re.compile(r"[\w.-]+\\rounds\\(?:design|prereview|diff|lastlook|panel)-r\d+-(?:opus|fable)", re.ASCII)   # all the reason quotes of a late round: its last three names, a standalone panel's too, which round collect takes with panels/ before it (Brandon, Q-N A: Opus pre-review F2, Sol diff r1 F1, r2 F1, F2), each in a strict set, so a cloned repository's folder name with spaces or other marks is never quoted, though words joined by -, _ or . still are (security review of v0.1.55, Brandon Q-H B; corrected 2026-11-26, Fable last look F1); the hook runs no program and reads no project config

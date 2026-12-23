@@ -57,7 +57,7 @@ def test_wiring():
         entry = data["hooks"][event][0]
         assert entry.get("matcher") == matcher        # Stop takes no matcher
         assert entry["hooks"][0]["command"] == f'python "${{CLAUDE_PLUGIN_ROOT}}/tools/hooks.py" {sub}; exit 0'
-    assert (REPO / "tools" / "parsec.py").read_text(encoding="utf-8").count("\\nnext: post the block above") == 2   # a reworded tool line fails here, never silently in the stop hook
+    assert (REPO / "tools" / "parsec.py").read_text(encoding="utf-8").count("\\nnext: post the block above") == 1   # one copy (Astra diff r1 F1); a reworded tool line fails here, never silently in the stop hook
 
 
 @pytest.mark.parametrize("shell,event", [(s, e) for s in (["pwsh", "-NoProfile", "-Command"], [str(GIT_BASH), "-c"]) for e in ("SessionStart", "PreToolUse", "Stop")])
